@@ -24,6 +24,10 @@ class Prefs(context: Context) {
         _groupByArea.value = v
     }
 
+    /** Último período escolhido em cada tela (7, 30, 90 ou 365 dias). */
+    fun period(screen: String): Int = sp.getInt("periodo_$screen", 30)
+    fun setPeriod(screen: String, days: Int) { sp.edit().putInt("periodo_$screen", days).apply() }
+
     fun setTheme(mode: ThemeMode) {
         sp.edit().putString("tema", mode.name).apply()
         _theme.value = mode
