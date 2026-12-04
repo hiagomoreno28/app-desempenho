@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
+import com.hiago.desempenho.ui.today.TodayScreen
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
@@ -70,21 +71,17 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             return
         }
         overlay > 0L -> {
-            val item = state.habits.firstOrNull { it.habit.id == overlay }
+            val item = state.items.firstOrNull { it.id == overlay } ?: state.archived.firstOrNull { it.id == overlay }
             if (item == null) {
                 // item apagado (ou backup restaurado): volta para as abas
                 LaunchedEffect(state.loaded) { if (state.loaded) overlay = Overlay.NONE }
             } else {
-                HabitDetailScreen(
+                ItemDetailScreen(
                     item = item,
+                    byDay = state.byDay(item.id),
                     today = state.today,
+                    vm = vm,
                     onBack = { overlay = Overlay.NONE },
-                    onToggle = { day, done -> vm.toggle(item.habit.id, day, done) },
-                    onSave = { name, icon, color -> vm.saveHabit(item.habit, name, icon, color) },
-                    onDelete = {
-                        vm.deleteHabit(item.habit)
-                        overlay = Overlay.NONE
-                    },
                 )
             }
             return
@@ -110,10 +107,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         when (tab) {
             Tab.Hoje -> TodayScreen(
                 state = state,
+                vm = vm,
                 snackbar = snackbar,
-                onToggle = vm::toggle,
                 onOpen = { overlay = it },
-                onAdd = { name, icon, color -> vm.saveHabit(null, name, icon, color) },
                 modifier = m,
             )
             Tab.Areas -> ComingSoon(
