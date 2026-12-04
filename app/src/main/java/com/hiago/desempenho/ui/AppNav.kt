@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +28,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
+import com.hiago.desempenho.data.Item
+import com.hiago.desempenho.ui.editor.AreasItemsScreen
+import com.hiago.desempenho.ui.editor.ItemEditorScreen
 import com.hiago.desempenho.ui.today.TodayScreen
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -39,12 +41,17 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Ajustes("Ajustes", Icons.Rounded.Tune),
 }
 
-/** Telas empilhadas por cima das abas. */
-private object Overlay {
-    const val NONE = 0L
-    const val BACKUP = -1L
-    const val CATALOG = -2L
-    // > 0: detalhe do item com esse id
+/** Telas empilhadas por cima das abas ("" = nenhuma). */
+private object Route {
+    const val NONE = ""
+    const val BACKUP = "backup"
+    const val CATALOG = "catalogo"
+    const val AREAS_ITEMS = "areas-itens"
+    const val NEW_ITEM = "novo"
+    fun detail(id: Long) = "detalhe:$id"
+    fun edit(id: Long) = "editar:$id"
+    fun idOf(route: String, prefix: String): Long? =
+        if (route.startsWith("$prefix:")) route.substringAfter(':').toLongOrNull() else null
 }
 
 /**
@@ -55,39 +62,76 @@ private object Overlay {
 fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
-    var overlay by rememberSaveable { mutableLongStateOf(Overlay.NONE) }
+    // pilha simples: a tela de baixo volta quando a de cima fecha (ex.: Áreas e itens › Editor)
+    var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val route = stack.lastOrNull() ?: Route.NONE
     val snackbar = remember { SnackbarHostState() }
+    fun push(r: String) { stack = stack + r }
+    fun pop() { stack = stack.dropLast(1) }
 
-    BackHandler(enabled = overlay != Overlay.NONE) { overlay = Overlay.NONE }
-    BackHandler(enabled = overlay == Overlay.NONE && tab != Tab.Hoje) { tab = Tab.Hoje }
+    BackHandler(enabled = route != Route.NONE) { pop() }
+    BackHandler(enabled = route == Route.NONE && tab != Tab.Hoje) { tab = Tab.Hoje }
+
+    val findItem = { id: Long -> state.items.firstOrNull { it.id == id } ?: state.archived.firstOrNull { it.id == id } }
 
     when {
-        overlay == Overlay.BACKUP -> {
-            BackupScreen(vm, onBack = { overlay = Overlay.NONE })
+        route == Route.BACKUP -> { BackupScreen(vm, onBack = ::pop); return }
+        route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
+        route == Route.AREAS_ITEMS -> {
+            AreasItemsScreen(
+                state = state,
+                vm = vm,
+                onEditItem = { push(Route.edit(it.id)) },
+                onNewItem = { push(Route.NEW_ITEM) },
+                onBack = ::pop,
+            )
             return
         }
-        overlay == Overlay.CATALOG -> {
-            CatalogScreen(onBack = { overlay = Overlay.NONE })
+        route == Route.NEW_ITEM -> {
+            ItemEditorScreen(
+                initial = Item(name = "", createdDay = state.today),
+                areas = state.areas,
+                onSave = { vm.saveItem(it); pop() },
+                onArchive = null,
+                onClose = ::pop,
+            )
             return
         }
-        overlay > 0L -> {
-            val item = state.items.firstOrNull { it.id == overlay } ?: state.archived.firstOrNull { it.id == overlay }
+        Route.idOf(route, "editar") != null -> {
+            val item = findItem(Route.idOf(route, "editar")!!)
             if (item == null) {
-                // item apagado (ou backup restaurado): volta para as abas
-                LaunchedEffect(state.loaded) { if (state.loaded) overlay = Overlay.NONE }
+                LaunchedEffect(state.loaded) { if (state.loaded) pop() }
+            } else {
+                ItemEditorScreen(
+                    initial = item,
+                    areas = state.areas,
+                    onSave = { vm.saveItem(it); pop() },
+                    onArchive = { vm.setArchived(it, !it.archived); pop() },
+                    onClose = ::pop,
+                )
+            }
+            return
+        }
+        Route.idOf(route, "detalhe") != null -> {
+            val item = findItem(Route.idOf(route, "detalhe")!!)
+            if (item == null) {
+                // item apagado (ou backup restaurado): volta
+                LaunchedEffect(state.loaded) { if (state.loaded) pop() }
             } else {
                 ItemDetailScreen(
                     item = item,
                     byDay = state.byDay(item.id),
                     today = state.today,
                     vm = vm,
-                    onBack = { overlay = Overlay.NONE },
+                    onEdit = { push(Route.edit(item.id)) },
+                    onBack = ::pop,
                 )
             }
             return
         }
     }
 
+    val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -109,7 +153,10 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 state = state,
                 vm = vm,
                 snackbar = snackbar,
-                onOpen = { overlay = it },
+                groupByArea = groupByArea,
+                onOpen = { push(Route.detail(it)) },
+                onEdit = { push(Route.edit(it.id)) },
+                onNew = { push(Route.NEW_ITEM) },
                 modifier = m,
             )
             Tab.Areas -> ComingSoon(
@@ -132,8 +179,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             )
             Tab.Ajustes -> SettingsScreen(
                 prefs = prefs,
-                onBackup = { overlay = Overlay.BACKUP },
-                onCatalog = { overlay = Overlay.CATALOG },
+                onBackup = { push(Route.BACKUP) },
+                onCatalog = { push(Route.CATALOG) },
+                onAreasItems = { push(Route.AREAS_ITEMS) },
                 modifier = m,
             )
         }

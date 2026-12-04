@@ -173,6 +173,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteItem(item) }
     }
 
+    fun setArchived(item: Item, archived: Boolean) {
+        viewModelScope.launch { dao.updateItem(item.copy(archived = archived)) }
+    }
+
+    /** Grava a nova ordem (posição = índice na lista). */
+    fun reorderItems(ordered: List<Item>) {
+        viewModelScope.launch {
+            dao.updateItems(ordered.mapIndexed { i, it -> it.copy(position = i) }.filterIndexed { i, it -> ordered[i].position != i })
+        }
+    }
+
+    fun reorderAreas(ordered: List<Area>) {
+        viewModelScope.launch {
+            dao.updateAreas(ordered.mapIndexed { i, it -> it.copy(position = i) }.filterIndexed { i, it -> ordered[i].position != i })
+        }
+    }
+
+    fun saveArea(area: Area) {
+        viewModelScope.launch {
+            val clean = area.copy(name = area.name.trim())
+            if (clean.name.isEmpty()) return@launch
+            if (clean.id == 0L) dao.insertArea(clean.copy(position = dao.nextAreaPosition())) else dao.updateArea(clean)
+        }
+    }
+
+    /** Apaga a área; os itens dela ficam sem área (nada se perde). */
+    fun deleteArea(area: Area) {
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.detachItems(area.id)
+                dao.deleteArea(area)
+            }
+        }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {

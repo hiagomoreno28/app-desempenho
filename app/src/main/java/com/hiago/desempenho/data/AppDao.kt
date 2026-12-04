@@ -21,6 +21,18 @@ interface AppDao {
     @Update
     suspend fun updateArea(area: Area)
 
+    @Update
+    suspend fun updateAreas(areas: List<Area>)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM areas")
+    suspend fun nextAreaPosition(): Int
+
+    @Query("UPDATE items SET areaId = NULL WHERE areaId = :areaId")
+    suspend fun detachItems(areaId: Long)
+
+    @Delete
+    suspend fun deleteArea(area: Area)
+
     // --- itens ---
     @Query("SELECT * FROM items ORDER BY position, id")
     fun items(): Flow<List<Item>>
@@ -33,6 +45,9 @@ interface AppDao {
 
     @Update
     suspend fun updateItem(item: Item)
+
+    @Update
+    suspend fun updateItems(items: List<Item>)
 
     @Delete
     suspend fun deleteItem(item: Item)

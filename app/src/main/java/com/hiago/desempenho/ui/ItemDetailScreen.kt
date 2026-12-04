@@ -56,9 +56,9 @@ fun ItemDetailScreen(
     byDay: Map<Long, Entry>,
     today: Long,
     vm: MainViewModel,
+    onEdit: () -> Unit,
     onBack: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var valueDay by remember { mutableStateOf<Long?>(null) }
     val color = itemColor(item)
@@ -71,7 +71,7 @@ fun ItemDetailScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar") }
                 },
                 actions = {
-                    IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, contentDescription = "Editar") }
+                    IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, contentDescription = "Editar") }
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, contentDescription = "Excluir") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -175,13 +175,6 @@ fun ItemDetailScreen(
             last = Logic.lastValue(byDay, d - 1)?.value,
             onSave = { v -> vm.setValue(item, d, v); valueDay = null },
             onDismiss = { valueDay = null },
-        )
-    }
-    if (editing) {
-        ItemEditorDialog(
-            initial = item,
-            onDismiss = { editing = false },
-            onSave = { vm.saveItem(it); editing = false },
         )
     }
     if (confirmDelete) {
