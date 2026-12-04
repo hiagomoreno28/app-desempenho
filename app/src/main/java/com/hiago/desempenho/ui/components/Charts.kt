@@ -174,7 +174,14 @@ fun MetricChart(
                 )
             }
         }
-        if (labels.isNotEmpty()) {
+        if (labels.size > 12) {
+            // muitos pontos: só os rótulos preenchidos, espalhados
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                labels.filter { it.isNotEmpty() }.forEach {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = DesempenhoTheme.colors.textSecondary)
+                }
+            }
+        } else if (labels.isNotEmpty()) {
             Row(Modifier.fillMaxWidth()) {
                 labels.forEach {
                     Text(

@@ -120,9 +120,11 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             } else {
                 ItemDetailScreen(
                     item = item,
+                    area = state.area(item.areaId),
                     byDay = state.byDay(item.id),
                     today = state.today,
                     vm = vm,
+                    prefs = prefs,
                     onEdit = { push(Route.edit(item.id)) },
                     onBack = ::pop,
                 )

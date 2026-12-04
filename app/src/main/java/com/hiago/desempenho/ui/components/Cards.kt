@@ -78,12 +78,25 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Compos
 
 /** Rótulo pequeno e número grande. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, support: String? = null, supportColor: Color? = null) {
+fun StatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    support: String? = null,
+    supportColor: Color? = null,
+    valueColor: Color? = null,
+) {
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(14.dp)) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
             Spacer(Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                value,
+                style = MaterialTheme.typography.headlineSmall,
+                color = valueColor ?: MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (support != null) {
                 Text(support, style = MaterialTheme.typography.bodySmall, color = supportColor ?: DesempenhoTheme.colors.textSecondary)
             }
