@@ -1,4 +1,4 @@
-package com.hiago.habitos.ui
+package com.hiago.desempenho.ui
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.hiago.habitos.MainViewModel
+import com.hiago.desempenho.MainViewModel
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +86,7 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
                 body = "Salva todos os hábitos e o histórico num arquivo .json.",
             ) {
                 Button(
-                    onClick = { exportLauncher.launch("habitos-backup-${LocalDate.now()}.json") },
+                    onClick = { exportLauncher.launch("desempenho-backup-${LocalDate.now()}.json") },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Salvar backup") }
             }

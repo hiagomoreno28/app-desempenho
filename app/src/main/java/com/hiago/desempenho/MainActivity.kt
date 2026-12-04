@@ -1,12 +1,14 @@
-package com.hiago.habitos
+package com.hiago.desempenho
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.hiago.habitos.ui.HabitosNav
-import com.hiago.habitos.ui.theme.HabitosTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hiago.desempenho.ui.AppNav
+import com.hiago.desempenho.ui.theme.DesempenhoTheme
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -14,7 +16,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { HabitosTheme { HabitosNav(vm) } }
+        val prefs = (application as DesempenhoApp).prefs
+        setContent {
+            val theme by prefs.theme.collectAsStateWithLifecycle()
+            DesempenhoTheme(theme) { AppNav(vm, prefs) }
+        }
     }
 
     override fun onResume() {

@@ -1,4 +1,4 @@
-package com.hiago.habitos.data
+package com.hiago.desempenho.data
 
 import androidx.room.Dao
 import androidx.room.Delete

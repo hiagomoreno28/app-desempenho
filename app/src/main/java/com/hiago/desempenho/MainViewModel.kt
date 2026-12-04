@@ -1,14 +1,14 @@
-package com.hiago.habitos
+package com.hiago.desempenho
 
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
-import com.hiago.habitos.data.Backup
-import com.hiago.habitos.data.Check
-import com.hiago.habitos.data.Habit
-import com.hiago.habitos.data.Streaks
+import com.hiago.desempenho.data.Backup
+import com.hiago.desempenho.data.Check
+import com.hiago.desempenho.data.Habit
+import com.hiago.desempenho.data.Streaks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +39,7 @@ data class HomeState(
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = (app as HabitosApp).db
+    private val db = (app as DesempenhoApp).db
     private val dao = db.dao()
 
     private val today = MutableStateFlow(LocalDate.now().toEpochDay())

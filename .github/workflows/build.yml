@@ -24,15 +24,15 @@ jobs:
       - name: Compilar APK
         run: ./gradlew assembleRelease --no-daemon
       - name: Renomear APK
-        run: cp app/build/outputs/apk/release/app-release.apk habitos.apk
+        run: cp app/build/outputs/apk/release/app-release.apk desempenho.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: habitos-apk
-          path: habitos.apk
+          name: desempenho-apk
+          path: desempenho.apk
       - name: Publicar na release "ultima"
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ultima -y --cleanup-tag || true
-          gh release create ultima habitos.apk --title "Hábitos (build ${{ github.run_number }})" --notes "APK gerado automaticamente a partir do commit ${{ github.sha }}." --latest
+          gh release create ultima desempenho.apk --title "Desempenho (build ${{ github.run_number }})" --notes "APK gerado automaticamente a partir do commit ${{ github.sha }}." --latest
