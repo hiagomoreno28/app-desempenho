@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.data.Item
+import com.hiago.desempenho.ui.areas.AreasScreen
 import com.hiago.desempenho.ui.editor.AreasItemsScreen
 import com.hiago.desempenho.ui.editor.ItemEditorScreen
 import com.hiago.desempenho.ui.today.TodayScreen
@@ -161,10 +162,12 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onNew = { push(Route.NEW_ITEM) },
                 modifier = m,
             )
-            Tab.Areas -> ComingSoon(
-                emoji = "🍩",
-                title = "Áreas",
-                text = "Pontuação de cada parte da vida, variação e minigráficos. Chega numa das próximas versões.",
+            Tab.Areas -> AreasScreen(
+                state = state,
+                prefs = prefs,
+                onOpenItem = { push(Route.detail(it)) },
+                onNewItem = { push(Route.NEW_ITEM) },
+                onManage = { push(Route.AREAS_ITEMS) },
                 modifier = m,
             )
             Tab.Dinheiro -> ComingSoon(
