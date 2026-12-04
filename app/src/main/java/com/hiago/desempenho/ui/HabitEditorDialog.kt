@@ -1,4 +1,4 @@
-package com.hiago.habitos.ui
+package com.hiago.desempenho.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,8 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hiago.habitos.data.Habit
-import com.hiago.habitos.data.HabitColors
+import com.hiago.desempenho.data.Habit
+import com.hiago.desempenho.data.HabitColors
+import com.hiago.desempenho.ui.components.itemColor
 
 private val HabitIcons = listOf("✅", "💧", "📚", "🏃", "🏋️", "🧘", "😴", "🥗", "✍️", "🎯", "💰", "🎸", "🧹", "💊", "📵", "🙏")
 
@@ -70,7 +71,7 @@ fun HabitEditorDialog(
                             Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) habitColor(color).copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant)
+                                .background(if (selected) itemColor(color).copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { icon = i },
                             contentAlignment = Alignment.Center,
                         ) { Text(i, fontSize = 18.sp) }
@@ -86,8 +87,8 @@ fun HabitEditorDialog(
                             Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(habitColor(c))
-                                .border(3.dp, if (selected) MaterialTheme.colorScheme.onSurface else habitColor(c), CircleShape)
+                                .background(itemColor(c))
+                                .border(3.dp, if (selected) MaterialTheme.colorScheme.onSurface else itemColor(c), CircleShape)
                                 .clickable { color = c },
                         )
                     }

@@ -1,4 +1,4 @@
-package com.hiago.habitos.data
+package com.hiago.desempenho.data
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -7,7 +7,7 @@ import java.time.LocalDate
 /**
  * Backup em JSON, legível por humanos. Formato:
  * {
- *   "app": "habitos", "version": 1, "exportedAt": "2026-12-04",
+ *   "app": "desempenho" (ou "habitos", do app antigo), "version": 1, "exportedAt": "2026-12-04",
  *   "habits": [
  *     { "name": "Ler", "icon": "📚", "color": "#FF3DDC97", "createdAt": "2026-11-01",
  *       "position": 0, "archived": false, "done": ["2026-11-01", "2026-11-02"] }
@@ -39,7 +39,7 @@ object Backup {
             )
         }
         return JSONObject()
-            .put("app", "habitos")
+            .put("app", "desempenho")
             .put("version", VERSION)
             .put("exportedAt", today.toString())
             .put("habits", arr)
@@ -53,8 +53,8 @@ object Backup {
         } catch (e: Exception) {
             throw IllegalArgumentException("O arquivo não é um JSON válido.")
         }
-        if (root.optString("app") != "habitos") {
-            throw IllegalArgumentException("Este arquivo não é um backup do Hábitos.")
+        if (root.optString("app") !in setOf("desempenho", "habitos")) {
+            throw IllegalArgumentException("Não deu para ler este arquivo. Ele é um backup deste app?")
         }
         val version = root.optInt("version", 0)
         if (version > VERSION) {

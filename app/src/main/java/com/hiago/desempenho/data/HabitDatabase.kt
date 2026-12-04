@@ -1,4 +1,4 @@
-package com.hiago.habitos.data
+package com.hiago.desempenho.data
 
 import android.content.Context
 import androidx.room.Database
@@ -11,6 +11,6 @@ abstract class HabitDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): HabitDatabase =
-            Room.databaseBuilder(context, HabitDatabase::class.java, "habitos.db").build()
+            Room.databaseBuilder(context, HabitDatabase::class.java, "desempenho.db").build()
     }
 }

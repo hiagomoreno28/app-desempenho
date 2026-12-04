@@ -1,4 +1,4 @@
-package com.hiago.habitos.data
+package com.hiago.desempenho.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

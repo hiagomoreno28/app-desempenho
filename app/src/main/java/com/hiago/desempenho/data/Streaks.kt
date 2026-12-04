@@ -1,4 +1,4 @@
-package com.hiago.habitos.data
+package com.hiago.desempenho.data
 
 /** Cálculos de sequência. `days` são epoch days em que o hábito foi feito. */
 object Streaks {

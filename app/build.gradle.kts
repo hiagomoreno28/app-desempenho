@@ -6,25 +6,27 @@ plugins {
 }
 
 android {
-    namespace = "com.hiago.habitos"
+    namespace = "com.hiago.desempenho"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.hiago.habitos"
+        applicationId = "com.hiago.desempenho"
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        versionName = "0.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
     // Chave fixa (commitada) para que cada APK novo instale por cima do anterior
-    // sem perder os dados. É só para uso pessoal (sideload), não para a Play Store.
+    // sem perder os dados. É a mesma chave do Forja (repo gym-stats): assim o
+    // Desempenho pode ler os dados do Forja por permissão de assinatura.
+    // Só para uso pessoal (sideload), não para a Play Store.
     signingConfigs {
         create("pessoal") {
-            storeFile = file("habitos.keystore")
-            storePassword = "habitos123"
-            keyAlias = "habitos"
-            keyPassword = "habitos123"
+            storeFile = file("forja.keystore")
+            storePassword = "forja123"
+            keyAlias = "forja"
+            keyPassword = "forja123"
         }
     }
 

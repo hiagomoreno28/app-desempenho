@@ -1,4 +1,4 @@
-package com.hiago.habitos.data
+package com.hiago.desempenho.data
 
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -33,8 +33,8 @@ data class Habit(
 )
 data class Check(val habitId: Long, val day: Long)
 
-/** Cores que o usuário pode escolher para um hábito (ARGB). */
+/** As 8 cores de área do plano de design (ARGB, tom do tema claro), na ordem do índice da paleta. */
 val HabitColors: List<Long> = listOf(
-    0xFF3DDC97, 0xFF4EA8FF, 0xFFFFB547, 0xFFFF6B6B,
-    0xFFB28DFF, 0xFF2ED3D3, 0xFFFF8AD8, 0xFFC5E063,
+    0xFF2E9E6A, 0xFF3B7BE0, 0xFF8A5CD6, 0xFFE0483E,
+    0xFFD9527F, 0xFFE8833A, 0xFFC9971A, 0xFF1E9BB0,
 )
