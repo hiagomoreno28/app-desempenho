@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -51,9 +52,11 @@ fun SettingsScreen(
     prefs: Prefs,
     onBackup: () -> Unit,
     onCatalog: () -> Unit,
+    onAreasItems: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val theme by prefs.theme.collectAsStateWithLifecycle()
+    val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
@@ -63,6 +66,11 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Ajustes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
+
+        SectionHeader("Organização")
+        AppCard(padding = 0) {
+            SettingsRow(Icons.Rounded.Category, "Áreas e itens", "Criar, editar, reordenar e arquivar", onAreasItems)
+        }
 
         SectionHeader("Aparência")
         AppCard {
@@ -80,6 +88,19 @@ fun SettingsScreen(
                         shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
                         icon = {},
                     ) { Text(m.label) }
+                }
+            }
+            Spacer(Modifier.padding(top = 16.dp))
+            Text("Agrupar Hoje por", style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.padding(top = 8.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false to "Período do dia", true to "Área").forEachIndexed { i, (v, label) ->
+                    SegmentedButton(
+                        selected = groupByArea == v,
+                        onClick = { prefs.setGroupByArea(v) },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        icon = {},
+                    ) { Text(label) }
                 }
             }
         }

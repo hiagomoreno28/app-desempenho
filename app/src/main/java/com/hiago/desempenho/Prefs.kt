@@ -15,6 +15,15 @@ class Prefs(context: Context) {
     )
     val theme: StateFlow<ThemeMode> = _theme.asStateFlow()
 
+    /** Hoje agrupado por área em vez de período do dia. */
+    private val _groupByArea = MutableStateFlow(sp.getBoolean("hoje_por_area", false))
+    val groupByArea: StateFlow<Boolean> = _groupByArea.asStateFlow()
+
+    fun setGroupByArea(v: Boolean) {
+        sp.edit().putBoolean("hoje_por_area", v).apply()
+        _groupByArea.value = v
+    }
+
     fun setTheme(mode: ThemeMode) {
         sp.edit().putString("tema", mode.name).apply()
         _theme.value = mode

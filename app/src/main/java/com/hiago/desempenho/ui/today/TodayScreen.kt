@@ -66,7 +66,6 @@ import com.hiago.desempenho.data.Entry
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.ItemType
 import com.hiago.desempenho.data.Logic
-import com.hiago.desempenho.ui.ItemEditorDialog
 import com.hiago.desempenho.ui.ItemText
 import com.hiago.desempenho.ui.components.CheckCircle
 import com.hiago.desempenho.ui.components.CheckState
@@ -94,7 +93,6 @@ private sealed interface Sheet {
     data class Value(val item: Item) : Sheet
     data class Note(val item: Item) : Sheet
     data object Diary : Sheet
-    data class Editor(val item: Item) : Sheet
 }
 
 /**
@@ -106,7 +104,10 @@ fun TodayScreen(
     state: AppState,
     vm: MainViewModel,
     snackbar: SnackbarHostState,
+    groupByArea: Boolean,
     onOpen: (itemId: Long) -> Unit,
+    onEdit: (Item) -> Unit,
+    onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
@@ -183,7 +184,7 @@ fun TodayScreen(
         }
 
         override fun note(item: Item) { sheet = Sheet.Note(item) }
-        override fun edit(item: Item) { sheet = Sheet.Editor(item) }
+        override fun edit(item: Item) = onEdit(item)
         override fun open(item: Item) = onOpen(item.id)
     }
 
@@ -241,7 +242,7 @@ fun TodayScreen(
                     title = "Nenhum item ainda",
                     text = "Crie o primeiro hábito ou métrica. Depois é só registrar aqui mesmo, sem abrir outra tela.",
                     action = "Criar primeiro hábito",
-                    onAction = { sheet = Sheet.Editor(Item(name = "", createdDay = state.today)) },
+                    onAction = onNew,
                 )
             }
             return@LazyColumn
@@ -259,12 +260,19 @@ fun TodayScreen(
                 )
             }
         }
-        DayPeriod.entries.forEach { period ->
-            val all = scheduled.filter { it.dayPeriod == period }
-            val pending = pendingAll.filter { it.dayPeriod == period }
+        // grupos: por período do dia (padrão) ou por área (Ajustes › Aparência)
+        val groups: List<Pair<String, (Item) -> Boolean>> = if (groupByArea) {
+            state.areas.map { a -> "${a.icon} ${a.name}" to { i: Item -> i.areaId == a.id } } +
+                listOf("Sem área" to { i: Item -> state.areas.none { it.id == i.areaId } })
+        } else {
+            DayPeriod.entries.map { p -> p.label to { i: Item -> i.dayPeriod == p } }
+        }
+        groups.forEachIndexed { gi, (label, belongs) ->
+            val all = scheduled.filter(belongs)
+            val pending = pendingAll.filter(belongs)
             if (pending.isNotEmpty()) {
-                item(key = "h-${period.name}") {
-                    SectionHeader("${period.label} · ${all.count(::handled)} de ${all.size}")
+                item(key = "h-$gi") {
+                    SectionHeader("$label · ${all.count(::handled)} de ${all.size}")
                 }
                 rows(pending, state, day, actions)
             }
@@ -287,7 +295,7 @@ fun TodayScreen(
         }
         item(key = "novo") {
             TextButton(
-                onClick = { sheet = Sheet.Editor(Item(name = "", createdDay = state.today)) },
+                onClick = onNew,
                 modifier = Modifier.padding(top = 8.dp),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
@@ -327,14 +335,6 @@ fun TodayScreen(
             note = state.notes[day] ?: DayNote(day),
             onSave = vm::saveDayNote,
             onDismiss = { sheet = null },
-        )
-        is Sheet.Editor -> ItemEditorDialog(
-            initial = s.item,
-            onDismiss = { sheet = null },
-            onSave = {
-                vm.saveItem(it)
-                sheet = null
-            },
         )
         null -> {}
     }
