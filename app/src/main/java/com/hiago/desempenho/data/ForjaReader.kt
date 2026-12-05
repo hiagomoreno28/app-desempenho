@@ -7,7 +7,17 @@ import android.net.Uri
 object ForjaReader {
     data class Data(val workouts: List<Forja.Workout>, val weights: List<Forja.Weight>)
 
-    fun read(context: Context, sinceMs: Long): Data? = try {
+    fun read(context: Context, sinceMs: Long): Data? {
+        return try {
+            readOrNull(context, sinceMs)
+        } catch (e: SecurityException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    private fun readOrNull(context: Context, sinceMs: Long): Data? {
         val resolver = context.contentResolver
         val base = "content://${Forja.AUTHORITY}"
         val workouts = mutableListOf<Forja.Workout>()
@@ -26,12 +36,6 @@ object ForjaReader {
             val kg = c.getColumnIndexOrThrow("peso")
             while (c.moveToNext()) weights += Forja.Weight(c.getLong(date), c.getDouble(kg))
         }
-        Data(workouts, weights)
-    } catch (e: SecurityException) {
-        null
-    } catch (e: IllegalArgumentException) {
-        null
-    } catch (e: RuntimeException) {
-        null
+        return Data(workouts, weights)
     }
 }
