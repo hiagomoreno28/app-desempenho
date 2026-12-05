@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.data.Item
+import com.hiago.desempenho.data.MoneyMetrics
 import com.hiago.desempenho.ui.areas.AreasScreen
 import com.hiago.desempenho.ui.editor.AreasItemsScreen
 import com.hiago.desempenho.ui.insights.InsightsScreen
@@ -87,7 +88,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     BackHandler(enabled = route != Route.NONE) { pop() }
     BackHandler(enabled = route == Route.NONE && tab != Tab.Hoje) { tab = Tab.Hoje }
 
-    val findItem = { id: Long -> state.items.firstOrNull { it.id == id } ?: state.archived.firstOrNull { it.id == id } }
+    val findItem = { id: Long ->
+        state.withMoney.items.firstOrNull { it.id == id } ?: state.archived.firstOrNull { it.id == id }
+    }
 
     when {
         route == Route.BACKUP -> { BackupScreen(vm, prefs, onBack = ::pop); return }
@@ -137,11 +140,12 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 ItemDetailScreen(
                     item = item,
                     area = state.area(item.areaId),
-                    byDay = state.byDay(item.id),
+                    byDay = state.withMoney.byDay(item.id),
                     today = state.today,
                     vm = vm,
                     prefs = prefs,
-                    onEdit = { push(Route.edit(item.id)) },
+                    // métricas do Dinheiro não se editam: vêm dos lançamentos
+                    onEdit = { if (MoneyMetrics.isVirtual(item.id)) tab = Tab.Dinheiro.also { pop() } else push(Route.edit(item.id)) },
                     onBack = ::pop,
                 )
             }
@@ -207,7 +211,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 modifier = m,
             )
             Tab.Areas -> AreasScreen(
-                state = state,
+                state = state.withMoney,
                 prefs = prefs,
                 onOpenItem = { push(Route.detail(it)) },
                 onNewItem = { push(Route.NEW_ITEM) },
@@ -222,7 +226,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onOpenList = { push(Route.MONEY_LIST) },
                 modifier = m,
             )
-            Tab.Insights -> InsightsScreen(state = state, prefs = prefs, modifier = m)
+            Tab.Insights -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m)
             Tab.Ajustes -> SettingsScreen(
                 prefs = prefs,
                 hasData = state.daysWithEntries.isNotEmpty() && !state.demo,
