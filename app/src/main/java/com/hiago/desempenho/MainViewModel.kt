@@ -14,6 +14,12 @@ import com.hiago.desempenho.data.Entry
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.ItemType
 import com.hiago.desempenho.data.Logic
+import com.hiago.desempenho.data.Money
+import com.hiago.desempenho.data.MoneyCategory
+import com.hiago.desempenho.data.MoneyEntry
+import com.hiago.desempenho.data.MoneyKind
+import com.hiago.desempenho.data.Recurring
+import com.hiago.desempenho.data.WealthSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,7 +44,14 @@ data class AppState(
     val notes: Map<Long, DayNote> = emptyMap(),
     /** Modo exemplo: dados inventados na memória, nada é salvo. */
     val demo: Boolean = false,
+    val moneyCategories: List<MoneyCategory> = emptyList(),
+    /** Lançamentos, do mais novo para o mais antigo. */
+    val money: List<MoneyEntry> = emptyList(),
+    val recurring: List<Recurring> = emptyList(),
+    val wealth: List<WealthSnapshot> = emptyList(),
 ) {
+    fun moneyCategory(id: Long?): MoneyCategory? = id?.let { c -> moneyCategories.firstOrNull { it.id == c } }
+
     fun byDay(itemId: Long): Map<Long, Entry> = entries[itemId].orEmpty()
     fun entry(itemId: Long, day: Long): Entry? = entries[itemId]?.get(day)
     fun area(id: Long?): Area? = id?.let { a -> areas.firstOrNull { it.id == a } }
@@ -66,8 +79,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Conteúdo do modo exemplo (null = dados reais). */
     private val demo = MutableStateFlow<Backup.Content?>(null)
 
-    private val real = combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
-        build(t, Backup.Content(areas, items, entries, notes), demo = false)
+    private val moneyFlow = combine(dao.moneyCategories(), dao.moneyEntries(), dao.recurring(), dao.wealth()) { c, m, r, w ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), moneyCategories = c, money = m, recurring = r, wealth = w)
+    }
+
+    private val real = combine(
+        combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
+            t to Backup.Content(areas, items, entries, notes)
+        },
+        moneyFlow,
+    ) { (t, c), m ->
+        build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -83,6 +105,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         entries = c.entries.groupBy { it.itemId }.mapValues { (_, list) -> list.associateBy { it.day } },
         notes = c.dayNotes.associateBy { it.day },
         demo = demo,
+        moneyCategories = c.moneyCategories.sortedWith(compareBy({ it.position }, { it.id })),
+        money = c.money.sortedWith(compareByDescending<MoneyEntry> { it.day }.thenByDescending { it.id }),
+        recurring = c.recurring,
+        wealth = c.wealth.sortedBy { it.day },
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -112,7 +138,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val message: StateFlow<String?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
-    fun refreshToday() { today.value = LocalDate.now().toEpochDay() }
+    fun refreshToday() {
+        today.value = LocalDate.now().toEpochDay()
+        applyDueRecurring()
+    }
 
     // ---------- registro ----------
 
@@ -255,12 +284,129 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- dinheiro ----------
+
+    /** Cria as 10 categorias padrão na primeira vez que a aba Dinheiro abre. */
+    fun ensureMoneyCategories() {
+        if (demo.value != null) return
+        viewModelScope.launch {
+            if (dao.moneyCategoryCount() == 0) dao.insertMoneyCategories(Money.defaultCategories)
+        }
+        applyDueRecurring()
+    }
+
+    /** Lança um gasto/entrada/aporte; com [installments] > 1 vira uma linha por mês. */
+    fun addMoney(entry: MoneyEntry, installments: Int = 1) {
+        if (locked()) return
+        viewModelScope.launch {
+            if (entry.id != 0L) {
+                dao.upsertMoneyEntry(entry)
+                return@launch
+            }
+            val group = if (installments > 1) dao.nextInstallmentGroup() else 0L
+            dao.insertMoneyEntries(Money.splitInstallments(entry, entry.amount, installments, group))
+            _message.value = when {
+                installments > 1 -> "Lançado em $installments parcelas."
+                entry.kind == MoneyKind.Income -> "Entrada lançada."
+                else -> "${entry.kind.label} lançado."
+            }
+        }
+    }
+
+    /** Apaga o lançamento (e as outras parcelas, se for parcelado). Devolve o que apagou para o Desfazer. */
+    fun deleteMoney(entry: MoneyEntry, onDeleted: (List<MoneyEntry>) -> Unit = {}) {
+        if (locked()) return
+        viewModelScope.launch {
+            val group = entry.installmentGroup
+            val removed = if (group != null) state.value.money.filter { it.installmentGroup == group } else listOf(entry)
+            if (group != null) dao.deleteInstallmentGroup(group) else dao.deleteMoneyEntry(entry.id)
+            onDeleted(removed)
+        }
+    }
+
+    fun restoreMoney(entries: List<MoneyEntry>) {
+        if (locked()) return
+        viewModelScope.launch { dao.insertMoneyEntries(entries) }
+    }
+
+    /** Lança as contas fixas que já venceram este mês (ficam "a conferir"). */
+    fun applyDueRecurring() {
+        if (demo.value != null) return
+        viewModelScope.launch {
+            val (entries, updated) = Money.dueRecurring(dao.allRecurringOnce(), today.value)
+            if (entries.isEmpty()) return@launch
+            db.withTransaction {
+                dao.insertMoneyEntries(entries)
+                dao.updateRecurring(updated)
+            }
+        }
+    }
+
+    /** Marca uma conta fixa lançada sozinha como conferida (pode ter mudado o valor). */
+    fun confirmMoney(entry: MoneyEntry) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertMoneyEntry(entry.copy(confirmed = true)) }
+    }
+
+    fun saveRecurring(r: Recurring) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = r.copy(name = r.name.trim())
+            if (clean.name.isEmpty() || clean.amount <= 0) return@launch
+            // conta nova cujo vencimento deste mês já passou: não lança para trás, começa no mês que vem
+            val fresh = if (clean.id == 0L && today.value >= Money.dayIn(Money.month(today.value), clean.dayOfMonth)) {
+                clean.copy(lastMonth = Money.code(Money.month(today.value)))
+            } else {
+                clean
+            }
+            dao.upsertRecurring(fresh)
+            applyDueRecurring()
+        }
+    }
+
+    fun deleteRecurring(r: Recurring) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteRecurring(r.id) }
+    }
+
+    fun saveWealth(value: Double) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertWealth(WealthSnapshot(today.value, value)) }
+    }
+
+    fun deleteWealth(day: Long) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteWealth(day) }
+    }
+
+    fun saveMoneyCategory(category: MoneyCategory) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = category.copy(name = category.name.trim())
+            if (clean.name.isEmpty()) return@launch
+            dao.upsertMoneyCategory(if (clean.id == 0L) clean.copy(position = dao.nextMoneyCategoryPosition()) else clean)
+        }
+    }
+
+    fun reorderMoneyCategories(ordered: List<MoneyCategory>) {
+        if (locked()) return
+        viewModelScope.launch {
+            dao.updateMoneyCategories(ordered.mapIndexed { i, it -> it.copy(position = i) })
+        }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
         viewModelScope.launch {
             try {
-                val content = Backup.Content(dao.allAreasOnce(), dao.allItemsOnce(), dao.allEntriesOnce(), dao.allDayNotesOnce())
+                val content = Backup.Content(
+                    dao.allAreasOnce(), dao.allItemsOnce(), dao.allEntriesOnce(), dao.allDayNotesOnce(),
+                    moneyCategories = dao.allMoneyCategoriesOnce(),
+                    money = dao.allMoneyEntriesOnce(),
+                    recurring = dao.allRecurringOnce(),
+                    wealth = dao.allWealthOnce(),
+                )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
                     val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
@@ -315,6 +461,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     dao.insertItems(c.items)
                     dao.insertEntries(c.entries)
                     dao.insertDayNotes(c.dayNotes)
+                    // backup sem a parte de dinheiro (painel web, versões antigas) não apaga os lançamentos
+                    if (c.moneyCategories.isNotEmpty() || c.money.isNotEmpty()) {
+                        dao.deleteAllMoneyEntries()
+                        dao.deleteAllMoneyCategories()
+                        dao.deleteAllRecurring()
+                        dao.deleteAllWealth()
+                        dao.insertMoneyCategories(c.moneyCategories)
+                        dao.insertMoneyEntries(c.money)
+                        dao.insertRecurring(c.recurring)
+                        dao.insertWealth(c.wealth)
+                    }
                 }
                 prefs.setOnboarded()
                 _message.value = "Backup restaurado: ${c.items.size} itens, ${c.days} dias com registro."

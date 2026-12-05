@@ -29,5 +29,9 @@ class SampleTest {
         val found = Insights.findings(c.items, data, today - 89, today)
         assertTrue("poucos padrões: ${found.size}", found.size >= 3)
         assertNotNull(Insights.bottleneck(found))
+        assertEquals(10, c.moneyCategories.size)
+        assertTrue(c.money.isNotEmpty() && c.money.all { it.day <= today })
+        assertEquals(c.money.size, c.money.map { it.id }.toSet().size)
+        assertTrue(c.wealth.all { it.day < today })
     }
 }

@@ -37,3 +37,27 @@ object Schema3 {
 
     const val MIGRATE_2_3 = "ALTER TABLE `day_notes` ADD COLUMN `free` TEXT NOT NULL DEFAULT ''"
 }
+
+/**
+ * SQL da versão 4: a 3 mais as tabelas do Dinheiro. A migração 3 → 4 só cria as tabelas novas.
+ * O teste `SchemaTest` confere contra app/schemas/.../4.json.
+ */
+object Schema4 {
+    val money: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `money_categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`name` TEXT NOT NULL, `icon` TEXT NOT NULL, `colorIndex` INTEGER NOT NULL, `budget` REAL, " +
+            "`position` INTEGER NOT NULL, `archived` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `money_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`day` INTEGER NOT NULL, `kind` TEXT NOT NULL, `amount` REAL NOT NULL, `categoryId` INTEGER, " +
+            "`description` TEXT NOT NULL, `payment` TEXT NOT NULL, `installmentGroup` INTEGER, " +
+            "`installment` INTEGER NOT NULL, `installments` INTEGER NOT NULL, `recurringId` INTEGER, " +
+            "`confirmed` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_money_entries_day` ON `money_entries` (`day`)",
+        "CREATE TABLE IF NOT EXISTS `money_recurring` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`name` TEXT NOT NULL, `kind` TEXT NOT NULL, `amount` REAL NOT NULL, `categoryId` INTEGER, " +
+            "`dayOfMonth` INTEGER NOT NULL, `active` INTEGER NOT NULL, `lastMonth` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `money_wealth` (`day` INTEGER NOT NULL, `value` REAL NOT NULL, PRIMARY KEY(`day`))",
+    )
+
+    val statements: List<String> = Schema3.statements + money
+}

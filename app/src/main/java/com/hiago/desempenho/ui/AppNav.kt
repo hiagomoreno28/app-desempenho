@@ -41,6 +41,8 @@ import com.hiago.desempenho.ui.areas.AreasScreen
 import com.hiago.desempenho.ui.editor.AreasItemsScreen
 import com.hiago.desempenho.ui.insights.InsightsScreen
 import com.hiago.desempenho.ui.editor.ItemEditorScreen
+import com.hiago.desempenho.ui.money.MoneyListScreen
+import com.hiago.desempenho.ui.money.MoneyScreen
 import com.hiago.desempenho.ui.onboarding.OnboardingScreen
 import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
@@ -60,6 +62,7 @@ private object Route {
     const val CATALOG = "catalogo"
     const val AREAS_ITEMS = "areas-itens"
     const val NEW_ITEM = "novo"
+    const val MONEY_LIST = "lancamentos"
     fun detail(id: Long) = "detalhe:$id"
     fun edit(id: Long) = "editar:$id"
     fun idOf(route: String, prefix: String): Long? =
@@ -89,6 +92,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     when {
         route == Route.BACKUP -> { BackupScreen(vm, prefs, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
+        route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
         route == Route.AREAS_ITEMS -> {
             AreasItemsScreen(
                 state = state,
@@ -210,10 +214,12 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onManage = { push(Route.AREAS_ITEMS) },
                 modifier = m,
             )
-            Tab.Dinheiro -> ComingSoon(
-                emoji = "👛",
-                title = "Dinheiro",
-                text = "Orçamento do mês, metas e lançamentos. Chega numa das próximas versões.",
+            Tab.Dinheiro -> MoneyScreen(
+                state = state,
+                vm = vm,
+                prefs = prefs,
+                snackbar = snackbar,
+                onOpenList = { push(Route.MONEY_LIST) },
                 modifier = m,
             )
             Tab.Insights -> InsightsScreen(state = state, prefs = prefs, modifier = m)

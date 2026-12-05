@@ -130,7 +130,8 @@ fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
                             (if (c.dayNotes.isNotEmpty()) "\n${c.dayNotes.size} notas do dia" else ""),
                     )
                     Text(
-                        "Tudo o que está no app agora será substituído. Se quiser guardar, salve um backup antes.",
+                        (if (c.money.isNotEmpty()) "${c.money.size} lançamentos de dinheiro\n" else "") +
+                            "Tudo o que está no app agora será substituído. Se quiser guardar, salve um backup antes.",
                         color = MaterialTheme.colorScheme.error,
                     )
                 }

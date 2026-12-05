@@ -10,8 +10,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Area::class, Item::class, Entry::class, DayNote::class],
-    version = 3,
+    entities = [
+        Area::class, Item::class, Entry::class, DayNote::class,
+        MoneyCategory::class, MoneyEntry::class, Recurring::class, WealthSnapshot::class,
+    ],
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,8 +23,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
+
+        /** Versão 3 → 4: tabelas da aba Dinheiro. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Schema4.money.forEach(db::execSQL)
+            }
+        }
 
         /** Versão 2 → 3: texto livre na nota do dia (anotações importadas do painel web). */
         val MIGRATION_2_3 = object : Migration(2, 3) {
