@@ -135,5 +135,11 @@ class MoneyTest {
         assertEquals(Money.RecurringState.ToCheck, Money.recurringState(r, listOf(entry.copy(confirmed = false)), d(2026, 12, 5)))
         // depois de pagar, não entra de novo sozinha neste mês
         assertTrue(Money.dueRecurring(listOf(updated), d(2026, 12, 20)).first.isEmpty())
+        // apagou o lançamento: deixa de estar paga, pode pagar de novo, e não volta sozinha
+        assertEquals(Money.RecurringState.Skipped, Money.recurringState(updated, emptyList(), d(2026, 12, 20)))
+        assertTrue(Money.canPay(Money.recurringState(updated, emptyList(), d(2026, 12, 20))))
+        assertTrue(!Money.canPay(Money.RecurringState.Paid))
+        // lançamento de outro mês não conta
+        assertEquals(Money.RecurringState.Skipped, Money.recurringState(updated, listOf(entry.copy(day = d(2026, 11, 10))), d(2026, 12, 20)))
     }
 }

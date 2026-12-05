@@ -152,16 +152,28 @@ object Money {
         return entries to due.map { it.copy(lastMonth = code) }
     }
 
-    /** Situação de uma conta fixa no mês de [today]. */
-    enum class RecurringState { Paid, ToCheck, Upcoming, Late, Paused }
+    /**
+     * Situação de uma conta fixa no mês de [today]. Paga/a conferir vem só dos lançamentos que
+     * existem: apagar o lançamento desfaz o "paga". [Skipped] = o mês já foi marcado como lançado
+     * (lastMonth), mas não há lançamento (foi apagado, ou a conta foi criada para começar no mês que vem).
+     */
+    enum class RecurringState { Paid, ToCheck, Upcoming, Late, Skipped, Paused }
+
+    fun canPay(s: RecurringState?): Boolean =
+        s == null || s == RecurringState.Upcoming || s == RecurringState.Late || s == RecurringState.Skipped
+
+    /** Lançamentos desta conta fixa no mês de [today]. */
+    fun recurringEntries(r: Recurring, entries: List<MoneyEntry>, today: Long): List<MoneyEntry> =
+        inMonth(entries, month(today)).filter { it.recurringId == r.id }
 
     fun recurringState(r: Recurring, entries: List<MoneyEntry>, today: Long): RecurringState {
         if (!r.active) return RecurringState.Paused
         val m = month(today)
-        val mine = inMonth(entries, m).filter { it.recurringId == r.id }
+        val mine = recurringEntries(r, entries, today)
         return when {
             mine.any { !it.confirmed } -> RecurringState.ToCheck
-            mine.isNotEmpty() || r.lastMonth >= code(m) -> RecurringState.Paid
+            mine.isNotEmpty() -> RecurringState.Paid
+            r.lastMonth >= code(m) -> RecurringState.Skipped
             today < dayIn(m, r.dayOfMonth) -> RecurringState.Upcoming
             else -> RecurringState.Late
         }

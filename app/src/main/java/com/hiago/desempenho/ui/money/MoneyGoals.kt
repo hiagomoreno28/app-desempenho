@@ -193,6 +193,7 @@ fun RecurringCard(
                             Money.RecurringState.ToCheck -> "lançada, falta conferir"
                             Money.RecurringState.Upcoming -> "entra sozinha no dia ${r.dayOfMonth}"
                             Money.RecurringState.Late -> "não lançada este mês"
+                            Money.RecurringState.Skipped -> "não lançada este mês"
                             Money.RecurringState.Paused -> "pausada"
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -203,7 +204,7 @@ fun RecurringCard(
                         },
                     )
                 }
-                if (st == Money.RecurringState.Upcoming || st == Money.RecurringState.Late) {
+                if (Money.canPay(st)) {
                     TextButton(onClick = { onPay(r) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pagar") }
                 }
             }
@@ -231,7 +232,7 @@ fun RecurringDialog(
     var active by remember { mutableStateOf(initial.active) }
     val parsed = Money.parseAmount(amount)
     val dom = day.toIntOrNull()?.takeIf { it in 1..31 }
-    val canPay = state == null || state == Money.RecurringState.Upcoming || state == Money.RecurringState.Late
+    val canPay = Money.canPay(state)
     val passed = dom != null && today >= Money.dayIn(Money.month(today), dom)
     var payChoice by remember { mutableStateOf<Boolean?>(null) }
     // conta nova cujo vencimento já passou: sugere lançar este mês
