@@ -18,6 +18,7 @@ import com.hiago.desempenho.data.Money
 import com.hiago.desempenho.data.MoneyCategory
 import com.hiago.desempenho.data.MoneyEntry
 import com.hiago.desempenho.data.MoneyKind
+import com.hiago.desempenho.data.MoneyMetrics
 import com.hiago.desempenho.data.Recurring
 import com.hiago.desempenho.data.WealthSnapshot
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,13 @@ data class AppState(
     val wealth: List<WealthSnapshot> = emptyList(),
 ) {
     fun moneyCategory(id: Long?): MoneyCategory? = id?.let { c -> moneyCategories.firstOrNull { it.id == c } }
+
+    /** O estado com as métricas automáticas do Dinheiro (gasto do dia, dentro do orçamento), para Áreas e Insights. */
+    val withMoney: AppState by lazy {
+        val areaId = areas.firstOrNull { it.name.contains("finan", ignoreCase = true) }?.id
+        val r = MoneyMetrics.build(money, moneyCategories, recurring, areaId, today)
+        if (r.items.isEmpty()) this else copy(items = items + r.items, entries = entries + r.entries)
+    }
 
     fun byDay(itemId: Long): Map<Long, Entry> = entries[itemId].orEmpty()
     fun entry(itemId: Long, day: Long): Entry? = entries[itemId]?.get(day)
@@ -147,6 +155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Grava (ou apaga, se vazio) o registro e devolve o anterior, para o Desfazer. */
     private suspend fun put(itemId: Long, day: Long, value: Double?, skipped: Boolean, keepNote: Boolean = true): Entry? {
+        if (MoneyMetrics.isVirtual(itemId)) return null // métricas do Dinheiro vêm dos lançamentos
         val prev = dao.entry(itemId, day)
         val note = if (keepNote) prev?.note else null
         if (value == null && !skipped && note.isNullOrBlank()) {
@@ -159,6 +168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Volta o registro ao que era antes (Desfazer). */
     fun restore(itemId: Long, day: Long, previous: Entry?) {
+        if (MoneyMetrics.isVirtual(itemId)) return
         if (locked()) return
         viewModelScope.launch {
             if (previous == null) dao.deleteEntry(itemId, day) else dao.upsertEntry(previous)
@@ -204,6 +214,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setEntryNote(item: Item, day: Long, note: String) {
+        if (MoneyMetrics.isVirtual(item.id)) return
         if (locked()) return
         viewModelScope.launch {
             val prev = dao.entry(item.id, day)
@@ -227,6 +238,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- itens ----------
 
     fun saveItem(item: Item) {
+        if (MoneyMetrics.isVirtual(item.id)) return
         if (locked()) return
         viewModelScope.launch {
             val clean = item.copy(name = item.name.trim(), icon = item.icon.trim().ifEmpty { "✅" })
@@ -240,11 +252,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteItem(item: Item) {
+        if (MoneyMetrics.isVirtual(item.id)) return
         if (locked()) return
         viewModelScope.launch { dao.deleteItem(item) }
     }
 
     fun setArchived(item: Item, archived: Boolean) {
+        if (MoneyMetrics.isVirtual(item.id)) return
         if (locked()) return
         viewModelScope.launch { dao.updateItem(item.copy(archived = archived)) }
     }

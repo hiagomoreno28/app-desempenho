@@ -2,6 +2,16 @@
 
 package com.hiago.desempenho.ui.today
 
+import com.hiago.desempenho.data.Money
+import com.hiago.desempenho.data.MoneyEntry
+import com.hiago.desempenho.data.MoneyKind
+import com.hiago.desempenho.data.MoneyMetrics
+import com.hiago.desempenho.ui.money.MoneySheet
+import com.hiago.desempenho.ui.components.fmtMoney
+import com.hiago.desempenho.ui.components.AppCard
+import com.hiago.desempenho.ui.components.ItemIcon
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,6 +123,7 @@ fun TodayScreen(
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var moneySheet by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
     var showOff by rememberSaveable { mutableStateOf(false) }
     // itens recém-resolvidos ficam no lugar por 1 s antes de descer para "Feitos"
@@ -293,6 +304,14 @@ fun TodayScreen(
             }
             if (showOff || scheduled.isEmpty()) rows(off, state, day, actions)
         }
+        item(key = "gastos") {
+            DayMoney(
+                spent = state.money.filter { it.day == day && it.kind != MoneyKind.Income }.sumOf { it.amount },
+                count = state.money.count { it.day == day && it.kind != MoneyKind.Income },
+                limit = MoneyMetrics.dailyLimit(state.moneyCategories, state.recurring, day),
+                onAdd = { moneySheet = true },
+            )
+        }
         item(key = "novo") {
             TextButton(
                 onClick = onNew,
@@ -303,6 +322,20 @@ fun TodayScreen(
                 Text("Novo item")
             }
         }
+    }
+
+    if (moneySheet) {
+        LaunchedEffect(Unit) { vm.ensureMoneyCategories() }
+        MoneySheet(
+            initial = MoneyEntry(day = day, amount = 0.0),
+            categories = state.moneyCategories,
+            suggestedCategory = Money.mostUsed(state.money, state.today),
+            last = Money.lastManual(state.money),
+            today = state.today,
+            onSave = { entry, n -> vm.addMoney(entry, n) },
+            onDelete = null,
+            onDismiss = { moneySheet = false },
+        )
     }
 
     when (val s = sheet) {
@@ -525,6 +558,31 @@ private fun CollapsibleHeader(text: String, open: Boolean, onToggle: () -> Unit)
 }
 
 /** Sequência de registro (acima de tudo) e o resumo do dia. */
+/** "Gastos do dia" no fim da lista: total do dia contra o limite diário e o atalho para lançar. */
+@Composable
+private fun DayMoney(spent: Double, count: Int, limit: Double?, onAdd: () -> Unit) {
+    val colors = DesempenhoTheme.colors
+    AppCard(modifier = Modifier.padding(top = 12.dp).clickable(onClick = onAdd), padding = 0) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ItemIcon("💸", colors.area(1))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Gastos do dia", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    when {
+                        count == 0 -> "Nada lançado"
+                        limit != null -> fmtMoney(spent) + " de " + fmtMoney(limit)
+                        else -> fmtMoney(spent) + if (count == 1) " · 1 lançamento" else " · $count lançamentos"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (limit != null && spent > limit) colors.worse else colors.textSecondary,
+                )
+            }
+            FilledTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("+ Gasto") }
+        }
+    }
+}
+
 @Composable
 private fun DaySummary(loggingStreak: Int, done: Int, total: Int, complete: Boolean) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
