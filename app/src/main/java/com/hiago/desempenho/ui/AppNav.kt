@@ -31,6 +31,7 @@ import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.ui.areas.AreasScreen
 import com.hiago.desempenho.ui.editor.AreasItemsScreen
+import com.hiago.desempenho.ui.insights.InsightsScreen
 import com.hiago.desempenho.ui.editor.ItemEditorScreen
 import com.hiago.desempenho.ui.today.TodayScreen
 
@@ -176,12 +177,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 text = "Orçamento do mês, metas e lançamentos. Chega numa das próximas versões.",
                 modifier = m,
             )
-            Tab.Insights -> ComingSoon(
-                emoji = "🔎",
-                title = "Insights",
-                text = "Padrões e o gargalo do que puxa o resto para baixo. Aparecem depois de 10 dias de registro.",
-                modifier = m,
-            )
+            Tab.Insights -> InsightsScreen(state = state, prefs = prefs, modifier = m)
             Tab.Ajustes -> SettingsScreen(
                 prefs = prefs,
                 onBackup = { push(Route.BACKUP) },
