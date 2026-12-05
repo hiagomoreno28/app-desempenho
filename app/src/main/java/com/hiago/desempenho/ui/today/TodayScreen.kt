@@ -6,6 +6,7 @@ import com.hiago.desempenho.data.Money
 import com.hiago.desempenho.data.MoneyEntry
 import com.hiago.desempenho.data.MoneyKind
 import com.hiago.desempenho.data.MoneyMetrics
+import com.hiago.desempenho.data.Forja
 import com.hiago.desempenho.ui.money.MoneySheet
 import com.hiago.desempenho.ui.components.fmtMoney
 import com.hiago.desempenho.ui.components.AppCard
@@ -443,7 +444,8 @@ private fun TodayRow(
                 emoji = item.icon,
                 color = color,
                 name = item.name,
-                support = ItemText.support(item, byDay, day, today),
+                support = Forja.label(entry) ?: ItemText.support(item, byDay, day, today),
+                badge = if (Forja.isFromForja(entry)) "FORJA" else null,
                 onOpen = { actions.open(item) },
                 onLongPress = { menu = true },
             ) {

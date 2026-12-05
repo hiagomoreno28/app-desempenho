@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      Leitura dos treinos e do peso do Forja. A permissão é de assinatura (mesma chave nos dois apps)
+      e é declarada aqui também, para funcionar mesmo se o Desempenho for instalado antes do Forja.
+    -->
+    <permission
+        android:name="com.hiago.forja.permission.LER_DADOS"
+        android:label="Ler treinos e peso do Forja"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.hiago.forja.permission.LER_DADOS" />
+
+    <queries>
+        <package android:name="com.hiago.forja" />
+    </queries>
+
     <application
         android:name=".DesempenhoApp"
         android:allowBackup="true"
