@@ -231,6 +231,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 prefs = prefs,
                 hasData = state.daysWithEntries.isNotEmpty() && !state.demo,
                 onDemo = vm::startDemo,
+                onForjaSync = { vm.syncForja(announce = true) },
                 onBackup = { push(Route.BACKUP) },
                 onCatalog = { push(Route.CATALOG) },
                 onAreasItems = { push(Route.AREAS_ITEMS) },

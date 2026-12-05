@@ -66,6 +66,11 @@ class Prefs(context: Context) {
     /** Última leitura do Forja: hora (epoch ms) e início do último treino lido; null = Forja não encontrado. */
     data class ForjaStatus(val readAt: Long, val lastWorkout: Long?)
 
+    /** Por que a última leitura do Forja falhou (null = deu certo ou Forja não instalado). */
+    private val _forjaError = MutableStateFlow<String?>(null)
+    val forjaError: StateFlow<String?> = _forjaError.asStateFlow()
+    fun setForjaError(reason: String?) { _forjaError.value = reason }
+
     private val _forja = MutableStateFlow(
         sp.getLong("forja_lido", -1L).takeIf { it >= 0 }?.let { ForjaStatus(it, sp.getLong("forja_treino", -1L).takeIf { t -> t >= 0 }) },
     )

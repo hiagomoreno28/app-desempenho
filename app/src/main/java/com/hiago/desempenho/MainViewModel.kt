@@ -155,14 +155,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Lê os últimos 30 dias do Forja (se instalado) e grava Academia, minutos de treino e peso. */
-    fun syncForja() {
+    fun syncForja(announce: Boolean = false) {
         if (demo.value != null) return
         viewModelScope.launch {
             val since = System.currentTimeMillis() - Forja.DAYS * 86_400_000L
-            val data = withContext(Dispatchers.IO) { ForjaReader.read(getApplication(), since) }
-            if (data == null) {
-                prefs.setForja(null)
-                return@launch
+            val data = when (val r = withContext(Dispatchers.IO) { ForjaReader.read(getApplication(), since) }) {
+                is ForjaReader.Result.Ok -> r.data
+                ForjaReader.Result.NotInstalled -> {
+                    prefs.setForja(null)
+                    prefs.setForjaError(null)
+                    if (announce) _message.value = "Forja não encontrado neste celular."
+                    return@launch
+                }
+                is ForjaReader.Result.Failed -> {
+                    prefs.setForja(null)
+                    prefs.setForjaError(r.reason)
+                    if (announce) _message.value = "Não conectou: ${r.reason}"
+                    return@launch
+                }
             }
             val items = dao.allItemsOnce()
             val links = Forja.autoLinks(items)
@@ -172,7 +182,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val changes = Forja.merge(data.workouts, data.weights, links, existing)
             if (changes.isNotEmpty()) dao.insertEntries(changes)
             prefs.setForja(Prefs.ForjaStatus(System.currentTimeMillis(), data.workouts.maxOfOrNull { it.end }))
+            prefs.setForjaError(null)
+            if (announce) {
+                _message.value = "Forja conectado: ${data.workouts.size} treinos nos últimos ${Forja.DAYS} dias" +
+                    if (links.gym == null) ". Crie um item Sim/não chamado Academia para marcar sozinho." else "."
+            }
         }
+    }
     }
 
     // ---------- registro ----------
