@@ -13,7 +13,8 @@ import java.time.LocalDate
  *   "items": [ { "id": 1, "areaId": 1, "name": "Treino", "type": "Counter", "unit": "min", "goal": 240,
  *                "goalWeekly": true, ... , "createdAt": "2026-11-01" } ],
  *   "entries": [ { "item": 1, "day": "2026-12-01", "value": 45, "skipped": false, "note": null } ],
- *   "dayNotes": [ { "day": "2026-12-01", "energy": "", "drain": "", "tomorrow": "" } ] }
+ *   "dayNotes": [ { "day": "2026-12-01", "energy": "", "drain": "", "tomorrow": "", "free": "" } ],
+ *   "money": { "categories": [...], "entries": [...], "recurring": [...], "wealth": [...] } }
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
@@ -28,6 +29,10 @@ object Backup {
         val dayNotes: List<DayNote>,
         /** De onde veio: "desempenho", "habitos" ou "painel-vida". */
         val origin: String = "desempenho",
+        val moneyCategories: List<MoneyCategory> = emptyList(),
+        val money: List<MoneyEntry> = emptyList(),
+        val recurring: List<Recurring> = emptyList(),
+        val wealth: List<WealthSnapshot> = emptyList(),
     ) {
         val days: Int get() = entries.map { it.day }.distinct().size
         val firstDay: Long? get() = entries.minOfOrNull { it.day }
@@ -88,6 +93,36 @@ object Backup {
                     .put("energy", n.energy).put("drain", n.drain).put("tomorrow", n.tomorrow).put("free", n.free),
             )
         }
+        val cats = JSONArray()
+        content.moneyCategories.forEach { c ->
+            cats.put(
+                JSONObject().put("id", c.id).put("name", c.name).put("icon", c.icon).put("colorIndex", c.colorIndex)
+                    .put("budget", c.budget ?: JSONObject.NULL).put("position", c.position).put("archived", c.archived),
+            )
+        }
+        val money = JSONArray()
+        content.money.sortedWith(compareBy({ it.day }, { it.id })).forEach { m ->
+            money.put(
+                JSONObject().put("day", LocalDate.ofEpochDay(m.day).toString()).put("kind", m.kind.name)
+                    .put("amount", m.amount).put("category", m.categoryId ?: JSONObject.NULL)
+                    .put("description", m.description).put("payment", m.payment)
+                    .put("installmentGroup", m.installmentGroup ?: JSONObject.NULL)
+                    .put("installment", m.installment).put("installments", m.installments)
+                    .put("recurring", m.recurringId ?: JSONObject.NULL).put("confirmed", m.confirmed),
+            )
+        }
+        val rec = JSONArray()
+        content.recurring.forEach { r ->
+            rec.put(
+                JSONObject().put("id", r.id).put("name", r.name).put("kind", r.kind.name).put("amount", r.amount)
+                    .put("category", r.categoryId ?: JSONObject.NULL).put("dayOfMonth", r.dayOfMonth)
+                    .put("active", r.active).put("lastMonth", r.lastMonth),
+            )
+        }
+        val wealth = JSONArray()
+        content.wealth.sortedBy { it.day }.forEach { w ->
+            wealth.put(JSONObject().put("day", LocalDate.ofEpochDay(w.day).toString()).put("value", w.value))
+        }
         return JSONObject()
             .put("app", "desempenho")
             .put("version", VERSION)
@@ -96,6 +131,7 @@ object Backup {
             .put("items", items)
             .put("entries", entries)
             .put("dayNotes", notes)
+            .put("money", JSONObject().put("categories", cats).put("entries", money).put("recurring", rec).put("wealth", wealth))
             .toString(2)
     }
 
@@ -224,8 +260,80 @@ object Backup {
                 free = o.optString("free"),
             )
         }
-        return Content(areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day })
+        val m = root.optJSONObject("money") ?: JSONObject()
+        val catIds = mutableMapOf<Long, Long>()
+        val cats = mutableListOf<MoneyCategory>()
+        val catArr = m.optJSONArray("categories") ?: JSONArray()
+        for (i in 0 until catArr.length()) {
+            val o = catArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            catIds[o.optLong("id", id)] = id
+            cats += MoneyCategory(
+                id = id,
+                name = o.optString("name").ifBlank { "Categoria ${i + 1}" },
+                icon = o.optString("icon").ifEmpty { "💸" },
+                colorIndex = o.optInt("colorIndex", 0).coerceIn(0, 7),
+                budget = optDouble(o, "budget"),
+                position = o.optInt("position", i),
+                archived = o.optBoolean("archived", false),
+            )
+        }
+        val recIds = mutableMapOf<Long, Long>()
+        val rec = mutableListOf<Recurring>()
+        val recArr = m.optJSONArray("recurring") ?: JSONArray()
+        for (i in 0 until recArr.length()) {
+            val o = recArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            recIds[o.optLong("id", id)] = id
+            rec += Recurring(
+                id = id,
+                name = o.optString("name"),
+                kind = enumOr(o.optString("kind"), MoneyKind.Expense),
+                amount = o.optDouble("amount", 0.0),
+                categoryId = optLong(o, "category")?.let { catIds[it] },
+                dayOfMonth = o.optInt("dayOfMonth", 1).coerceIn(1, 31),
+                active = o.optBoolean("active", true),
+                lastMonth = o.optInt("lastMonth", 0),
+            )
+        }
+        val money = mutableListOf<MoneyEntry>()
+        val moneyArr = m.optJSONArray("entries") ?: JSONArray()
+        for (i in 0 until moneyArr.length()) {
+            val o = moneyArr.getJSONObject(i)
+            val amount = o.optDouble("amount")
+            if (amount.isNaN()) continue
+            money += MoneyEntry(
+                id = (i + 1).toLong(),
+                day = parseDay(o.optString("day")),
+                kind = enumOr(o.optString("kind"), MoneyKind.Expense),
+                amount = amount,
+                categoryId = optLong(o, "category")?.let { catIds[it] },
+                description = o.optString("description"),
+                payment = o.optString("payment"),
+                installmentGroup = optLong(o, "installmentGroup"),
+                installment = o.optInt("installment", 0),
+                installments = o.optInt("installments", 0),
+                recurringId = optLong(o, "recurring")?.let { recIds[it] },
+                confirmed = o.optBoolean("confirmed", true),
+            )
+        }
+        val wealth = mutableListOf<WealthSnapshot>()
+        val wArr = m.optJSONArray("wealth") ?: JSONArray()
+        for (i in 0 until wArr.length()) {
+            val o = wArr.getJSONObject(i)
+            wealth += WealthSnapshot(parseDay(o.optString("day")), o.optDouble("value", 0.0))
+        }
+        return Content(
+            areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
+            moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
+        )
     }
+
+    private fun optDouble(o: JSONObject, key: String): Double? =
+        if (!o.has(key) || o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
+
+    private fun optLong(o: JSONObject, key: String): Long? =
+        if (!o.has(key) || o.isNull(key)) null else o.optLong(key)
 
     internal inline fun <reified T : Enum<T>> enumOr(name: String, default: T): T =
         enumValues<T>().firstOrNull { it.name == name } ?: default

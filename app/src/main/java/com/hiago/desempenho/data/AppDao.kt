@@ -111,4 +111,92 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDayNotes(notes: List<DayNote>)
+
+    // --- dinheiro ---
+    @Query("SELECT * FROM money_categories ORDER BY position, id")
+    fun moneyCategories(): Flow<List<MoneyCategory>>
+
+    @Query("SELECT * FROM money_entries ORDER BY day DESC, id DESC")
+    fun moneyEntries(): Flow<List<MoneyEntry>>
+
+    @Query("SELECT * FROM money_recurring ORDER BY dayOfMonth, id")
+    fun recurring(): Flow<List<Recurring>>
+
+    @Query("SELECT * FROM money_wealth ORDER BY day")
+    fun wealth(): Flow<List<WealthSnapshot>>
+
+    @Query("SELECT COUNT(*) FROM money_categories")
+    suspend fun moneyCategoryCount(): Int
+
+    @Insert
+    suspend fun insertMoneyCategories(categories: List<MoneyCategory>)
+
+    @Upsert
+    suspend fun upsertMoneyCategory(category: MoneyCategory)
+
+    @Update
+    suspend fun updateMoneyCategories(categories: List<MoneyCategory>)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM money_categories")
+    suspend fun nextMoneyCategoryPosition(): Int
+
+    @Insert
+    suspend fun insertMoneyEntries(entries: List<MoneyEntry>): List<Long>
+
+    @Upsert
+    suspend fun upsertMoneyEntry(entry: MoneyEntry)
+
+    @Query("DELETE FROM money_entries WHERE id = :id")
+    suspend fun deleteMoneyEntry(id: Long)
+
+    @Query("DELETE FROM money_entries WHERE installmentGroup = :group")
+    suspend fun deleteInstallmentGroup(group: Long)
+
+    @Query("SELECT COALESCE(MAX(installmentGroup), 0) + 1 FROM money_entries")
+    suspend fun nextInstallmentGroup(): Long
+
+    @Upsert
+    suspend fun upsertRecurring(r: Recurring)
+
+    @Update
+    suspend fun updateRecurring(list: List<Recurring>)
+
+    @Query("DELETE FROM money_recurring WHERE id = :id")
+    suspend fun deleteRecurring(id: Long)
+
+    @Query("SELECT * FROM money_recurring")
+    suspend fun allRecurringOnce(): List<Recurring>
+
+    @Upsert
+    suspend fun upsertWealth(w: WealthSnapshot)
+
+    @Query("DELETE FROM money_wealth WHERE day = :day")
+    suspend fun deleteWealth(day: Long)
+
+    @Query("SELECT * FROM money_categories ORDER BY position, id")
+    suspend fun allMoneyCategoriesOnce(): List<MoneyCategory>
+
+    @Query("SELECT * FROM money_entries ORDER BY day, id")
+    suspend fun allMoneyEntriesOnce(): List<MoneyEntry>
+
+    @Query("SELECT * FROM money_wealth ORDER BY day")
+    suspend fun allWealthOnce(): List<WealthSnapshot>
+
+    @Query("DELETE FROM money_categories")
+    suspend fun deleteAllMoneyCategories()
+
+    @Query("DELETE FROM money_entries")
+    suspend fun deleteAllMoneyEntries()
+
+    @Query("DELETE FROM money_recurring")
+    suspend fun deleteAllRecurring()
+
+    @Query("DELETE FROM money_wealth")
+    suspend fun deleteAllWealth()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecurring(list: List<Recurring>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWealth(list: List<WealthSnapshot>)
 }

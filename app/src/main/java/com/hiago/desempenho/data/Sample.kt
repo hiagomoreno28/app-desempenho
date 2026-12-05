@@ -65,6 +65,52 @@ object Sample {
             }
             trainedYesterday = trained
         }
-        return Backup.Content(base.areas, items, entries, notes, origin = "exemplo")
+        return Backup.Content(base.areas, items, entries, notes, origin = "exemplo").let { sampleMoney(it, today, r) }
+    }
+
+    /** Dinheiro de exemplo: orçamentos, dois meses de gastos, renda, aporte, uma parcela e duas contas fixas. */
+    private fun sampleMoney(c: Backup.Content, today: Long, r: Random): Backup.Content {
+        val budgets = listOf(400.0, 1200.0, 300.0, 900.0, 150.0, 300.0, 200.0, 100.0, 500.0, 200.0)
+        val cats = Money.defaultCategories.mapIndexed { i, cat -> cat.copy(budget = budgets[i]) }
+        val money = mutableListOf<MoneyEntry>()
+        val start = Money.first(Money.month(today).minusMonths(1))
+        val places = mapOf(
+            3L to listOf("Ônibus", "Aplicativo", "Combustível"),
+            4L to listOf("Mercado", "Padaria", "Almoço", "Lanche"),
+            6L to listOf("Roupa", "Presente", "Cinema"),
+        )
+        for (day in start..today) {
+            if (r.nextDouble() < 0.7) money += MoneyEntry(day = day, amount = 8.0 + r.nextInt(60), categoryId = 4, description = places.getValue(4).random(r), payment = "Pix")
+            if (r.nextDouble() < 0.4) money += MoneyEntry(day = day, amount = 5.0 + r.nextInt(25), categoryId = 3, description = places.getValue(3).random(r), payment = "Débito")
+            if (r.nextDouble() < 0.08) money += MoneyEntry(day = day, amount = 40.0 + r.nextInt(120), categoryId = 6, description = places.getValue(6).random(r), payment = "Crédito")
+        }
+        val rec = listOf(
+            Recurring(id = 1, name = "Aluguel", amount = 1100.0, categoryId = 2, dayOfMonth = 5),
+            Recurring(id = 2, name = "Internet e celular", amount = 140.0, categoryId = 1, dayOfMonth = 10),
+        )
+        var m = Money.month(start)
+        while (Money.first(m) <= today) {
+            money += MoneyEntry(day = Money.dayIn(m, 5), kind = MoneyKind.Income, amount = 4000.0, description = "Salário")
+            rec.forEach { re ->
+                val d = Money.dayIn(m, re.dayOfMonth)
+                if (d <= today) money += MoneyEntry(day = d, amount = re.amount, categoryId = re.categoryId, description = re.name, recurringId = re.id)
+            }
+            val d6 = Money.dayIn(m, 6)
+            if (d6 <= today) money += MoneyEntry(day = d6, kind = MoneyKind.Investment, amount = 500.0, categoryId = 9, description = "Aporte do mês")
+            m = m.plusMonths(1)
+        }
+        money += Money.splitInstallments(
+            MoneyEntry(day = start + 12, amount = 0.0, categoryId = 6, description = "Fone de ouvido", payment = "Crédito"), 360.0, 3, group = 1,
+        ).filter { it.day <= today }
+        val lastCode = Money.code(Money.month(today))
+        val wealth = (0..5).map { k ->
+            WealthSnapshot(Money.last(Money.month(today).minusMonths(k.toLong() + 1)), 8000.0 + (5 - k) * 520.0 + r.nextInt(150))
+        }
+        return c.copy(
+            moneyCategories = cats,
+            money = money.mapIndexed { i, e -> e.copy(id = (i + 1).toLong()) },
+            recurring = rec.map { re -> re.copy(lastMonth = if (today >= Money.dayIn(Money.month(today), re.dayOfMonth)) lastCode else lastCode - 1) },
+            wealth = wealth,
+        )
     }
 }
