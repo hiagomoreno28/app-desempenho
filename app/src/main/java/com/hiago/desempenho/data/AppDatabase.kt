@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Area::class, Item::class, Entry::class, DayNote::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,8 +20,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
+
+        /** Versão 2 → 3: texto livre na nota do dia (anotações importadas do painel web). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(Schema3.MIGRATE_2_3)
+            }
+        }
 
         /** Versão 1 (só hábitos: tabelas habits e checks) → versão 2 (áreas, itens de 4 tipos, registros). */
         val MIGRATION_1_2 = object : Migration(1, 2) {

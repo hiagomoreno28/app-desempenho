@@ -1,5 +1,6 @@
 package com.hiago.desempenho.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -95,15 +96,16 @@ data class Entry(
     val note: String? = null,
 )
 
-/** Nota do dia: três perguntas curtas opcionais. */
+/** Nota do dia: três perguntas curtas opcionais e um texto livre (versão 3 do banco). */
 @Entity(tableName = "day_notes")
 data class DayNote(
     @PrimaryKey val day: Long,
     val energy: String = "",
     val drain: String = "",
     val tomorrow: String = "",
+    @ColumnInfo(defaultValue = "") val free: String = "",
 ) {
-    val isEmpty get() = energy.isBlank() && drain.isBlank() && tomorrow.isBlank()
+    val isEmpty get() = energy.isBlank() && drain.isBlank() && tomorrow.isBlank() && free.isBlank()
 }
 
 /** As 8 cores de área do tema (ARGB do claro), usadas para converter cores antigas. */

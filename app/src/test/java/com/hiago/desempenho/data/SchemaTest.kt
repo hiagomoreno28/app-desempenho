@@ -7,12 +7,12 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** A migração 1 → 2 cria as tabelas exatamente como o Room espera (senão o app fecha ao abrir). */
-class Schema2Test {
+/** As migrações 1 → 2 → 3 deixam as tabelas exatamente como o Room espera (senão o app fecha ao abrir). */
+class SchemaTest {
     @Test fun migracaoIgualAoEsquemaDoRoom() {
         val file = listOf(
-            File("schemas/com.hiago.desempenho.data.AppDatabase/2.json"),
-            File("app/schemas/com.hiago.desempenho.data.AppDatabase/2.json"),
+            File("schemas/com.hiago.desempenho.data.AppDatabase/3.json"),
+            File("app/schemas/com.hiago.desempenho.data.AppDatabase/3.json"),
         ).firstOrNull { it.exists() }
         // no GitHub Actions (CI=true) o esquema tem que existir; fora dele, o teste é pulado
         if (System.getenv("CI") == "true") assertTrue("esquema do Room não encontrado", file != null)
@@ -29,6 +29,6 @@ class Schema2Test {
                 expected += indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table)
             }
         }
-        assertEquals(expected.sorted().joinToString("\n"), Schema2.statements.sorted().joinToString("\n"))
+        assertEquals(expected.sorted().joinToString("\n"), Schema3.statements.sorted().joinToString("\n"))
     }
 }

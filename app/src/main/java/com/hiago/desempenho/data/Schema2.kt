@@ -24,3 +24,16 @@ object Schema2 {
             "`drain` TEXT NOT NULL, `tomorrow` TEXT NOT NULL, PRIMARY KEY(`day`))",
     )
 }
+
+/**
+ * SQL da versão 3: igual à 2, com a coluna `free` (texto livre) em day_notes.
+ * O teste `SchemaTest` confere contra app/schemas/.../3.json, gerado pelo Room no CI.
+ */
+object Schema3 {
+    const val DAY_NOTES = "CREATE TABLE IF NOT EXISTS `day_notes` (`day` INTEGER NOT NULL, `energy` TEXT NOT NULL, " +
+        "`drain` TEXT NOT NULL, `tomorrow` TEXT NOT NULL, `free` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`day`))"
+
+    val statements: List<String> = Schema2.statements.map { if (it.contains("`day_notes`")) DAY_NOTES else it }
+
+    const val MIGRATE_2_3 = "ALTER TABLE `day_notes` ADD COLUMN `free` TEXT NOT NULL DEFAULT ''"
+}

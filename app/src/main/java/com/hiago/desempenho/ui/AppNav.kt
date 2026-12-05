@@ -1,7 +1,10 @@
 package com.hiago.desempenho.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -15,7 +18,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
@@ -33,6 +41,8 @@ import com.hiago.desempenho.ui.areas.AreasScreen
 import com.hiago.desempenho.ui.editor.AreasItemsScreen
 import com.hiago.desempenho.ui.insights.InsightsScreen
 import com.hiago.desempenho.ui.editor.ItemEditorScreen
+import com.hiago.desempenho.ui.onboarding.OnboardingScreen
+import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -77,7 +87,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val findItem = { id: Long -> state.items.firstOrNull { it.id == id } ?: state.archived.firstOrNull { it.id == id } }
 
     when {
-        route == Route.BACKUP -> { BackupScreen(vm, onBack = ::pop); return }
+        route == Route.BACKUP -> { BackupScreen(vm, prefs, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
         route == Route.AREAS_ITEMS -> {
             AreasItemsScreen(
@@ -135,8 +145,37 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         }
     }
 
+    // primeiro uso: só com o app vazio; quem já tem dados pula direto
+    val onboarded by prefs.onboarded.collectAsStateWithLifecycle()
+    if (!onboarded && !state.demo) {
+        if (!state.loaded) return
+        if (state.items.isNotEmpty() || state.archived.isNotEmpty() || state.areas.isNotEmpty()) {
+            LaunchedEffect(Unit) { prefs.setOnboarded() }
+        } else {
+            OnboardingScreen { start ->
+                when (start) {
+                    Start.Painel -> { vm.applyDefaults(); prefs.setOnboarded() }
+                    Start.Zero -> prefs.setOnboarded()
+                    Start.Backup -> push(Route.BACKUP)
+                    Start.Exemplo -> vm.startDemo()
+                }
+                tab = Tab.Hoje
+            }
+            return
+        }
+    }
+
+    val message by vm.message.collectAsStateWithLifecycle()
+    LaunchedEffect(message) {
+        message?.let {
+            vm.messageShown()
+            snackbar.showSnackbar(it)
+        }
+    }
+
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
     Scaffold(
+        topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
@@ -180,11 +219,32 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             Tab.Insights -> InsightsScreen(state = state, prefs = prefs, modifier = m)
             Tab.Ajustes -> SettingsScreen(
                 prefs = prefs,
+                hasData = state.daysWithEntries.isNotEmpty() && !state.demo,
+                onDemo = vm::startDemo,
                 onBackup = { push(Route.BACKUP) },
                 onCatalog = { push(Route.CATALOG) },
                 onAreasItems = { push(Route.AREAS_ITEMS) },
                 modifier = m,
             )
+        }
+    }
+}
+
+/** Faixa do modo exemplo: sempre visível, com saída a um toque. */
+@Composable
+private fun DemoBanner(onExit: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Modo exemplo · nada é salvo",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onExit) { Text("Sair") }
         }
     }
 }
