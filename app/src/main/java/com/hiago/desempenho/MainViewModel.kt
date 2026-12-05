@@ -401,21 +401,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.upsertMoneyEntry(entry.copy(confirmed = true)) }
     }
 
-    fun saveRecurring(r: Recurring) {
+    /**
+     * Salva a conta fixa. Com [payNow], lança também neste mês (hoje, já conferida).
+     * Sem [payNow], conta nova cujo vencimento deste mês já passou começa no mês que vem.
+     */
+    fun saveRecurring(r: Recurring, payNow: Boolean = false) {
         if (locked()) return
         viewModelScope.launch {
             val clean = r.copy(name = r.name.trim())
             if (clean.name.isEmpty() || clean.amount <= 0) return@launch
-            // conta nova cujo vencimento deste mês já passou: não lança para trás, começa no mês que vem
-            val fresh = if (clean.id == 0L && today.value >= Money.dayIn(Money.month(today.value), clean.dayOfMonth)) {
-                clean.copy(lastMonth = Money.code(Money.month(today.value)))
-            } else {
-                clean
+            val code = Money.code(Money.month(today.value))
+            val passed = today.value >= Money.dayIn(Money.month(today.value), clean.dayOfMonth)
+            db.withTransaction {
+                val saved = if (clean.id == 0L) {
+                    val fresh = if (passed && !payNow) clean.copy(lastMonth = code) else clean
+                    fresh.copy(id = dao.insertRecurringOne(fresh))
+                } else {
+                    dao.upsertRecurring(clean)
+                    clean
+                }
+                if (payNow && saved.lastMonth < code) {
+                    val (entry, updated) = Money.payNow(saved, today.value)
+                    dao.insertMoneyEntries(listOf(entry))
+                    dao.upsertRecurring(updated)
+                }
             }
-            dao.upsertRecurring(fresh)
+            if (payNow) _message.value = "${clean.name} lançada neste mês."
             applyDueRecurring()
         }
     }
+
+    /** "Pagar este mês" numa conta fixa que ainda não entrou no mês. */
+    fun payRecurring(r: Recurring) = saveRecurring(r, payNow = true)
 
     fun deleteRecurring(r: Recurring) {
         if (locked()) return

@@ -120,4 +120,20 @@ class MoneyTest {
         assertEquals(MoneyKind.Income, back.money.first { it.amount == 1000.0 }.kind)
         assertEquals(1234.56, back.wealth.single().value, 0.0)
     }
+
+    @Test fun situacaoEPagarContaFixa() {
+        val r = Recurring(id = 1, name = "Internet", amount = 100.0, categoryId = 1, dayOfMonth = 10)
+        assertEquals(Money.RecurringState.Upcoming, Money.recurringState(r, emptyList(), d(2026, 12, 5)))
+        assertEquals(Money.RecurringState.Late, Money.recurringState(r, emptyList(), d(2026, 12, 15)))
+        assertEquals(Money.RecurringState.Paused, Money.recurringState(r.copy(active = false), emptyList(), d(2026, 12, 5)))
+        val (entry, updated) = Money.payNow(r, d(2026, 12, 5))
+        assertEquals(d(2026, 12, 5), entry.day)
+        assertEquals(true, entry.confirmed)
+        assertEquals(1L, entry.recurringId)
+        assertEquals(202612, updated.lastMonth)
+        assertEquals(Money.RecurringState.Paid, Money.recurringState(updated, listOf(entry), d(2026, 12, 5)))
+        assertEquals(Money.RecurringState.ToCheck, Money.recurringState(r, listOf(entry.copy(confirmed = false)), d(2026, 12, 5)))
+        // depois de pagar, não entra de novo sozinha neste mês
+        assertTrue(Money.dueRecurring(listOf(updated), d(2026, 12, 20)).first.isEmpty())
+    }
 }
