@@ -4,7 +4,16 @@ package com.hiago.desempenho.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.rounded.Visibility
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,6 +59,8 @@ const val RELEASE_URL = "https://github.com/hiagomoreno28/app-desempenho/release
 @Composable
 fun SettingsScreen(
     prefs: Prefs,
+    hasData: Boolean,
+    onDemo: () -> Unit,
     onBackup: () -> Unit,
     onCatalog: () -> Unit,
     onAreasItems: () -> Unit,
@@ -107,22 +118,38 @@ fun SettingsScreen(
 
         SectionHeader("Dados")
         AppCard(padding = 0) {
-            SettingsRow(Icons.Rounded.SaveAlt, "Backup", "Exportar e restaurar os seus dados", onBackup)
+            val last by prefs.lastBackup.collectAsStateWithLifecycle()
+            val today = remember { LocalDate.now().toEpochDay() }
+            val late = hasData && (last == null || today - last!! > BACKUP_LATE_DAYS)
+            SettingsRow(Icons.Rounded.SaveAlt, "Backup", backupText(last, today), onBackup, warn = late)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            SettingsRow(Icons.Rounded.Visibility, "Ver dados de exemplo", "Conhecer o app com 9 semanas inventadas. Nada é salvo.", onDemo)
         }
 
         SectionHeader("Sobre")
         AppCard(padding = 0) {
-            SettingsRow(Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova") {
+            SettingsRow(Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova", onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_URL)))
-            }
+            })
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             SettingsRow(Icons.Rounded.Widgets, "Catálogo de componentes", "Todos os componentes nos dois temas", onCatalog)
         }
     }
 }
 
+/** Depois de quantos dias sem backup o app avisa. */
+const val BACKUP_LATE_DAYS = 14
+
+/** "Último backup: hoje" / "há 3 dias" / "Nunca feito". */
+fun backupText(last: Long?, today: Long): String = when {
+    last == null -> "Nunca feito. Exporte para não perder nada."
+    today - last <= 0 -> "Último backup: hoje"
+    today - last == 1L -> "Último backup: ontem"
+    else -> "Último backup: há ${today - last} dias"
+}
+
 @Composable
-fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit, warn: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -136,8 +163,16 @@ fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onClick: ()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (warn) DesempenhoTheme.colors.warn else DesempenhoTheme.colors.textSecondary,
+                )
             }
+        }
+        if (warn) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(DesempenhoTheme.colors.warn).semantics { contentDescription = "Backup atrasado" })
+            Spacer(Modifier.width(8.dp))
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = DesempenhoTheme.colors.textSecondary)
     }

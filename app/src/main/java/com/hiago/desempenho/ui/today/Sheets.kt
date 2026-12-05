@@ -115,15 +115,16 @@ fun ValueSheet(
     }
 }
 
-/** Nota do dia: três perguntas curtas e opcionais. Salva ao fechar. */
+/** Nota do dia: três perguntas curtas e um texto livre, tudo opcional. Salva ao fechar. */
 @Composable
 fun DayNoteSheet(note: DayNote, onSave: (DayNote) -> Unit, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var energy by remember { mutableStateOf(note.energy) }
     var drain by remember { mutableStateOf(note.drain) }
     var tomorrow by remember { mutableStateOf(note.tomorrow) }
+    var free by remember { mutableStateOf(note.free) }
     val close = {
-        onSave(note.copy(energy = energy.trim(), drain = drain.trim(), tomorrow = tomorrow.trim()))
+        onSave(note.copy(energy = energy.trim(), drain = drain.trim(), tomorrow = tomorrow.trim(), free = free.trim()))
         onDismiss()
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = state) {
@@ -140,6 +141,7 @@ fun DayNoteSheet(note: DayNote, onSave: (DayNote) -> Unit, onDismiss: () -> Unit
             OutlinedTextField(energy, { energy = it }, Modifier.fillMaxWidth(), label = { Text("O que me deu energia?") })
             OutlinedTextField(drain, { drain = it }, Modifier.fillMaxWidth(), label = { Text("O que me esgotou?") })
             OutlinedTextField(tomorrow, { tomorrow = it }, Modifier.fillMaxWidth(), label = { Text("O que importa amanhã?") })
+            OutlinedTextField(free, { free = it }, Modifier.fillMaxWidth(), label = { Text("Anotações") }, minLines = 2)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(onClick = close) { Text("Pronto") }
             }

@@ -15,7 +15,7 @@ import java.time.LocalDate
  *   "entries": [ { "item": 1, "day": "2026-12-01", "value": 45, "skipped": false, "note": null } ],
  *   "dayNotes": [ { "day": "2026-12-01", "energy": "", "drain": "", "tomorrow": "" } ] }
  *
- * Também lê a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
+ * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
  */
 object Backup {
@@ -26,6 +26,8 @@ object Backup {
         val items: List<Item>,
         val entries: List<Entry>,
         val dayNotes: List<DayNote>,
+        /** De onde veio: "desempenho", "habitos" ou "painel-vida". */
+        val origin: String = "desempenho",
     ) {
         val days: Int get() = entries.map { it.day }.distinct().size
         val firstDay: Long? get() = entries.minOfOrNull { it.day }
@@ -83,7 +85,7 @@ object Backup {
         content.dayNotes.sortedBy { it.day }.forEach { n ->
             notes.put(
                 JSONObject().put("day", LocalDate.ofEpochDay(n.day).toString())
-                    .put("energy", n.energy).put("drain", n.drain).put("tomorrow", n.tomorrow),
+                    .put("energy", n.energy).put("drain", n.drain).put("tomorrow", n.tomorrow).put("free", n.free),
             )
         }
         return JSONObject()
@@ -105,6 +107,7 @@ object Backup {
             throw IllegalArgumentException(NOT_A_BACKUP)
         }
         val app = root.optString("app")
+        if (app == "painel-vida") return Painel.read(root)
         if (app != "desempenho" && app != "habitos") throw IllegalArgumentException(NOT_A_BACKUP)
         val version = root.optInt("version", 0)
         if (version > VERSION) {
@@ -141,7 +144,7 @@ object Backup {
             )
             doneDays.forEach { entries += Entry(id, it, 1.0) }
         }
-        return Content(emptyList(), items, entries, emptyList())
+        return Content(emptyList(), items, entries, emptyList(), origin = "habitos")
     }
 
     private fun readV2(root: JSONObject): Content {
@@ -218,15 +221,16 @@ object Backup {
                 energy = o.optString("energy"),
                 drain = o.optString("drain"),
                 tomorrow = o.optString("tomorrow"),
+                free = o.optString("free"),
             )
         }
         return Content(areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day })
     }
 
-    private inline fun <reified T : Enum<T>> enumOr(name: String, default: T): T =
+    internal inline fun <reified T : Enum<T>> enumOr(name: String, default: T): T =
         enumValues<T>().firstOrNull { it.name == name } ?: default
 
-    private fun parseDay(s: String): Long = try {
+    internal fun parseDay(s: String): Long = try {
         LocalDate.parse(s).toEpochDay()
     } catch (e: Exception) {
         throw IllegalArgumentException("Data inválida no backup: \"$s\".")

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.hiago.desempenho.data.Area
 import com.hiago.desempenho.data.Backup
+import com.hiago.desempenho.data.Defaults
+import com.hiago.desempenho.data.Sample
 import com.hiago.desempenho.data.DayNote
 import com.hiago.desempenho.data.Entry
 import com.hiago.desempenho.data.Item
@@ -34,6 +36,8 @@ data class AppState(
     /** itemId → (dia → registro). */
     val entries: Map<Long, Map<Long, Entry>> = emptyMap(),
     val notes: Map<Long, DayNote> = emptyMap(),
+    /** Modo exemplo: dados inventados na memória, nada é salvo. */
+    val demo: Boolean = false,
 ) {
     fun byDay(itemId: Long): Map<Long, Entry> = entries[itemId].orEmpty()
     fun entry(itemId: Long, day: Long): Entry? = entries[itemId]?.get(day)
@@ -55,20 +59,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = (app as DesempenhoApp).db
     private val dao = db.dao()
 
+    private val prefs = (app as DesempenhoApp).prefs
+
     private val today = MutableStateFlow(LocalDate.now().toEpochDay())
 
+    /** Conteúdo do modo exemplo (null = dados reais). */
+    private val demo = MutableStateFlow<Backup.Content?>(null)
+
+    private val real = combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
+        build(t, Backup.Content(areas, items, entries, notes), demo = false)
+    }
+
     val state: StateFlow<AppState> =
-        combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
-            AppState(
-                today = t,
-                loaded = true,
-                areas = areas,
-                items = items.filter { !it.archived },
-                archived = items.filter { it.archived },
-                entries = entries.groupBy { it.itemId }.mapValues { (_, list) -> list.associateBy { it.day } },
-                notes = notes.associateBy { it.day },
-            )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState())
+        combine(real, demo) { r, d -> if (d == null) r else build(r.today, d, demo = true) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState())
+
+    private fun build(t: Long, c: Backup.Content, demo: Boolean) = AppState(
+        today = t,
+        loaded = true,
+        areas = c.areas.sortedWith(compareBy({ it.position }, { it.id })),
+        items = c.items.filter { !it.archived }.sortedWith(compareBy({ it.position }, { it.id })),
+        archived = c.items.filter { it.archived },
+        entries = c.entries.groupBy { it.itemId }.mapValues { (_, list) -> list.associateBy { it.day } },
+        notes = c.dayNotes.associateBy { it.day },
+        demo = demo,
+    )
+
+    /** No modo exemplo nada é gravado: avisa e devolve true. */
+    private fun locked(): Boolean {
+        if (demo.value == null) return false
+        _message.value = "Modo exemplo: nada é salvo. Saia do exemplo para usar os seus dados."
+        return true
+    }
+
+    fun startDemo() { demo.value = Sample.content(today.value) }
+    fun exitDemo() { demo.value = null }
+
+    /** Primeiro uso: cria as áreas e os itens do painel (só se o app estiver vazio). */
+    fun applyDefaults() {
+        viewModelScope.launch {
+            if (dao.allItemsOnce().isNotEmpty() || dao.allAreasOnce().isNotEmpty()) return@launch
+            val c = Defaults.content(today.value)
+            db.withTransaction {
+                dao.insertAreas(c.areas)
+                dao.insertItems(c.items)
+            }
+        }
+    }
 
     /** Mensagem curta para mostrar num Snackbar (resultado de backup etc.). */
     private val _message = MutableStateFlow<String?>(null)
@@ -93,12 +130,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Volta o registro ao que era antes (Desfazer). */
     fun restore(itemId: Long, day: Long, previous: Entry?) {
+        if (locked()) return
         viewModelScope.launch {
             if (previous == null) dao.deleteEntry(itemId, day) else dao.upsertEntry(previous)
         }
     }
 
-    private fun guard(day: Long) = day <= today.value // não registra o futuro
+    private fun guard(day: Long) = day <= today.value && !locked() // não registra o futuro
 
     fun setDone(item: Item, day: Long, done: Boolean, onPrev: (Entry?) -> Unit = {}) {
         if (!guard(day)) return
@@ -137,6 +175,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setEntryNote(item: Item, day: Long, note: String) {
+        if (locked()) return
         viewModelScope.launch {
             val prev = dao.entry(item.id, day)
             val clean = note.trim().ifEmpty { null }
@@ -150,6 +189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveDayNote(note: DayNote) {
+        if (locked()) return
         viewModelScope.launch {
             if (note.isEmpty) dao.deleteDayNote(note.day) else dao.upsertDayNote(note)
         }
@@ -158,6 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- itens ----------
 
     fun saveItem(item: Item) {
+        if (locked()) return
         viewModelScope.launch {
             val clean = item.copy(name = item.name.trim(), icon = item.icon.trim().ifEmpty { "✅" })
             if (clean.name.isEmpty()) return@launch
@@ -170,27 +211,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteItem(item: Item) {
+        if (locked()) return
         viewModelScope.launch { dao.deleteItem(item) }
     }
 
     fun setArchived(item: Item, archived: Boolean) {
+        if (locked()) return
         viewModelScope.launch { dao.updateItem(item.copy(archived = archived)) }
     }
 
     /** Grava a nova ordem (posição = índice na lista). */
     fun reorderItems(ordered: List<Item>) {
+        if (locked()) return
         viewModelScope.launch {
             dao.updateItems(ordered.mapIndexed { i, it -> it.copy(position = i) }.filterIndexed { i, it -> ordered[i].position != i })
         }
     }
 
     fun reorderAreas(ordered: List<Area>) {
+        if (locked()) return
         viewModelScope.launch {
             dao.updateAreas(ordered.mapIndexed { i, it -> it.copy(position = i) }.filterIndexed { i, it -> ordered[i].position != i })
         }
     }
 
     fun saveArea(area: Area) {
+        if (locked()) return
         viewModelScope.launch {
             val clean = area.copy(name = area.name.trim())
             if (clean.name.isEmpty()) return@launch
@@ -200,6 +246,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Apaga a área; os itens dela ficam sem área (nada se perde). */
     fun deleteArea(area: Area) {
+        if (locked()) return
         viewModelScope.launch {
             db.withTransaction {
                 dao.detachItems(area.id)
@@ -220,6 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ?: error("não foi possível abrir o arquivo")
                     out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                 }
+                prefs.setLastBackup(LocalDate.now().toEpochDay())
                 _message.value = "Backup salvo."
             } catch (e: Exception) {
                 _message.value = "Não deu para salvar o backup: ${e.message}"
@@ -227,8 +275,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Substitui todos os dados pelos do backup. */
-    fun importFrom(uri: Uri) {
+    /** Backup lido e ainda não aplicado: a tela mostra o resumo antes de restaurar. */
+    private val _pendingImport = MutableStateFlow<Backup.Content?>(null)
+    val pendingImport: StateFlow<Backup.Content?> = _pendingImport.asStateFlow()
+
+    /** Lê o arquivo e mostra o resumo; nada muda até [confirmImport]. */
+    fun previewImport(uri: Uri) {
         viewModelScope.launch {
             try {
                 val text = withContext(Dispatchers.IO) {
@@ -236,7 +288,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ?: error("não foi possível abrir o arquivo")
                     input.use { it.readBytes().toString(Charsets.UTF_8) }
                 }
-                val c = Backup.fromJson(text)
+                _pendingImport.value = withContext(Dispatchers.Default) { Backup.fromJson(text) }
+            } catch (e: IllegalArgumentException) {
+                _message.value = e.message
+            } catch (e: Exception) {
+                _message.value = "Não deu para ler o backup: ${e.message}"
+            }
+        }
+    }
+
+    fun cancelImport() { _pendingImport.value = null }
+
+    /** Substitui todos os dados pelos do backup lido. */
+    fun confirmImport() {
+        val c = _pendingImport.value ?: return
+        _pendingImport.value = null
+        demo.value = null
+        viewModelScope.launch {
+            try {
                 db.withTransaction {
                     dao.deleteAllEntries()
                     dao.deleteAllItems()
@@ -247,9 +316,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     dao.insertEntries(c.entries)
                     dao.insertDayNotes(c.dayNotes)
                 }
+                prefs.setOnboarded()
                 _message.value = "Backup restaurado: ${c.items.size} itens, ${c.days} dias com registro."
-            } catch (e: IllegalArgumentException) {
-                _message.value = e.message
             } catch (e: Exception) {
                 _message.value = "Não deu para restaurar o backup: ${e.message}"
             }

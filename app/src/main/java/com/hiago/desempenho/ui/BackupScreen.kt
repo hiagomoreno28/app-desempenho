@@ -1,6 +1,5 @@
 package com.hiago.desempenho.ui
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -30,22 +29,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
+import com.hiago.desempenho.Prefs
+import com.hiago.desempenho.ui.components.diasText
+import com.hiago.desempenho.ui.components.shortDate
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val message by vm.message.collectAsStateWithLifecycle()
-    var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    val pending by vm.pendingImport.collectAsStateWithLifecycle()
+    val last by prefs.lastBackup.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now().toEpochDay() }
 
     LaunchedEffect(message) {
         message?.let {
@@ -58,7 +60,7 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
         if (uri != null) vm.exportTo(uri)
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pendingImport = uri
+        if (uri != null) vm.previewImport(uri)
     }
 
     Scaffold(
@@ -83,7 +85,7 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             Section(
                 title = "Exportar",
-                body = "Salva todos os hábitos e o histórico num arquivo .json.",
+                body = "Salva áreas, itens, registros e notas num arquivo .json. " + backupText(last, today) + ".",
             ) {
                 Button(
                     onClick = { exportLauncher.launch("desempenho-backup-${LocalDate.now()}.json") },
@@ -92,7 +94,8 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             Section(
                 title = "Restaurar",
-                body = "Substitui tudo o que está no app pelos dados do arquivo escolhido.",
+                body = "Aceita backup deste app, do app Hábitos antigo ou do painel web (Painel da Vida). " +
+                    "Antes de trocar, mostra o que tem no arquivo.",
             ) {
                 OutlinedButton(
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
@@ -102,18 +105,38 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    pendingImport?.let { uri ->
+    pending?.let { c ->
+        val origin = when (c.origin) {
+            "painel-vida" -> "Painel web"
+            "habitos" -> "App Hábitos antigo"
+            else -> "Desempenho"
+        }
+        val period = if (c.firstDay != null && c.lastDay != null) {
+            "de ${shortDate(c.firstDay!!)} a ${shortDate(c.lastDay!!)}"
+        } else {
+            "sem registros"
+        }
+        val archived = c.items.count { it.archived }
         AlertDialog(
-            onDismissRequest = { pendingImport = null },
+            onDismissRequest = vm::cancelImport,
             title = { Text("Restaurar backup?") },
-            text = { Text("Todos os hábitos e marcações atuais serão substituídos pelos do arquivo.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.importFrom(uri)
-                    pendingImport = null
-                }) { Text("Restaurar") }
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Origem: $origin")
+                    Text(
+                        "${c.areas.size} áreas · ${c.items.size} itens" +
+                            (if (archived > 0) " ($archived arquivados)" else "") +
+                            "\n${diasText(c.days)} com registro, $period" +
+                            (if (c.dayNotes.isNotEmpty()) "\n${c.dayNotes.size} notas do dia" else ""),
+                    )
+                    Text(
+                        "Tudo o que está no app agora será substituído. Se quiser guardar, salve um backup antes.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             },
-            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancelar") } },
+            confirmButton = { TextButton(onClick = vm::confirmImport) { Text("Restaurar") } },
+            dismissButton = { TextButton(onClick = vm::cancelImport) { Text("Cancelar") } },
         )
     }
 }
