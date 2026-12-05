@@ -154,7 +154,13 @@ fun MoneyScreen(
                     Text("+ Nova")
                 }
             }
-            RecurringCard(state.recurring, state::moneyCategory) { editRecurring = it }
+            RecurringCard(
+                state.recurring,
+                state::moneyCategory,
+                stateOf = { Money.recurringState(it, state.money, state.today) },
+                onEdit = { editRecurring = it },
+                onPay = { vm.payRecurring(it) },
+            )
 
             SectionHeader("Patrimônio")
             WealthCard(state.wealth, state.today) { editWealth = true }
@@ -192,7 +198,9 @@ fun MoneyScreen(
         RecurringDialog(
             initial = r,
             categories = state.moneyCategories,
-            onSave = { vm.saveRecurring(it); editRecurring = null },
+            state = r.takeIf { it.id != 0L }?.let { Money.recurringState(it, state.money, state.today) },
+            today = state.today,
+            onSave = { rec, pay -> vm.saveRecurring(rec, pay); editRecurring = null },
             onDelete = { vm.deleteRecurring(it); editRecurring = null },
             onDismiss = { editRecurring = null },
         )

@@ -158,6 +158,9 @@ interface AppDao {
     @Upsert
     suspend fun upsertRecurring(r: Recurring)
 
+    @Insert
+    suspend fun insertRecurringOne(r: Recurring): Long
+
     @Update
     suspend fun updateRecurring(list: List<Recurring>)
 

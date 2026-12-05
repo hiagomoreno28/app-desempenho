@@ -152,6 +152,32 @@ object Money {
         return entries to due.map { it.copy(lastMonth = code) }
     }
 
+    /** Situação de uma conta fixa no mês de [today]. */
+    enum class RecurringState { Paid, ToCheck, Upcoming, Late, Paused }
+
+    fun recurringState(r: Recurring, entries: List<MoneyEntry>, today: Long): RecurringState {
+        if (!r.active) return RecurringState.Paused
+        val m = month(today)
+        val mine = inMonth(entries, m).filter { it.recurringId == r.id }
+        return when {
+            mine.any { !it.confirmed } -> RecurringState.ToCheck
+            mine.isNotEmpty() || r.lastMonth >= code(m) -> RecurringState.Paid
+            today < dayIn(m, r.dayOfMonth) -> RecurringState.Upcoming
+            else -> RecurringState.Late
+        }
+    }
+
+    /** "Pagar este mês": lança a conta hoje, já conferida, e marca o mês como lançado. */
+    fun payNow(r: Recurring, today: Long): Pair<MoneyEntry, Recurring> = MoneyEntry(
+        day = today,
+        kind = r.kind,
+        amount = r.amount,
+        categoryId = r.categoryId,
+        description = r.name,
+        recurringId = r.id,
+        confirmed = true,
+    ) to r.copy(lastMonth = maxOf(r.lastMonth, code(month(today))))
+
     /** Lê um valor digitado ("1.234,56", "12,5", "12.5"). */
     fun parseAmount(text: String): Double? {
         val t = text.trim().removePrefix("R$").trim()

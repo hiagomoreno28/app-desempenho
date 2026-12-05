@@ -159,7 +159,13 @@ private fun NumberField(value: String, onChange: (String) -> Unit, label: String
 
 /** Contas fixas: lista com valor e dia; tocar edita. */
 @Composable
-fun RecurringCard(list: List<Recurring>, categoryOf: (Long?) -> MoneyCategory?, onEdit: (Recurring) -> Unit) {
+fun RecurringCard(
+    list: List<Recurring>,
+    categoryOf: (Long?) -> MoneyCategory?,
+    stateOf: (Recurring) -> Money.RecurringState,
+    onEdit: (Recurring) -> Unit,
+    onPay: (Recurring) -> Unit,
+) {
     val colors = DesempenhoTheme.colors
     AppCard(padding = 0) {
         if (list.isEmpty()) {
@@ -178,15 +184,28 @@ fun RecurringCard(list: List<Recurring>, categoryOf: (Long?) -> MoneyCategory?, 
             ) {
                 Text(categoryOf(r.categoryId)?.icon ?: if (r.kind == MoneyKind.Income) "💰" else "🔁")
                 Spacer(Modifier.width(12.dp))
+                val st = stateOf(r)
                 Column(Modifier.weight(1f)) {
                     Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "todo dia ${r.dayOfMonth}" + if (!r.active) " · pausada" else "",
+                        "${fmtMoney(r.amount)} · dia ${r.dayOfMonth} · " + when (st) {
+                            Money.RecurringState.Paid -> "lançada este mês ✓"
+                            Money.RecurringState.ToCheck -> "lançada, falta conferir"
+                            Money.RecurringState.Upcoming -> "entra sozinha no dia ${r.dayOfMonth}"
+                            Money.RecurringState.Late -> "não lançada este mês"
+                            Money.RecurringState.Paused -> "pausada"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
+                        color = when (st) {
+                            Money.RecurringState.Paid -> colors.better
+                            Money.RecurringState.ToCheck, Money.RecurringState.Late -> colors.warn
+                            else -> colors.textSecondary
+                        },
                     )
                 }
-                Text(fmtMoney(r.amount), style = MaterialTheme.typography.bodyMedium)
+                if (st == Money.RecurringState.Upcoming || st == Money.RecurringState.Late) {
+                    TextButton(onClick = { onPay(r) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pagar") }
+                }
             }
         }
     }
@@ -197,7 +216,10 @@ fun RecurringCard(list: List<Recurring>, categoryOf: (Long?) -> MoneyCategory?, 
 fun RecurringDialog(
     initial: Recurring,
     categories: List<MoneyCategory>,
-    onSave: (Recurring) -> Unit,
+    /** Situação no mês (null = conta nova). */
+    state: Money.RecurringState?,
+    today: Long,
+    onSave: (Recurring, payNow: Boolean) -> Unit,
     onDelete: ((Recurring) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -209,6 +231,11 @@ fun RecurringDialog(
     var active by remember { mutableStateOf(initial.active) }
     val parsed = Money.parseAmount(amount)
     val dom = day.toIntOrNull()?.takeIf { it in 1..31 }
+    val canPay = state == null || state == Money.RecurringState.Upcoming || state == Money.RecurringState.Late
+    val passed = dom != null && today >= Money.dayIn(Money.month(today), dom)
+    var payChoice by remember { mutableStateOf<Boolean?>(null) }
+    // conta nova cujo vencimento já passou: sugere lançar este mês
+    val payNow = payChoice ?: (state == null && passed)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial.id == 0L) "Nova conta fixa" else "Conta fixa") },
@@ -244,6 +271,19 @@ fun RecurringDialog(
                         }
                     }
                 }
+                if (canPay && active) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Lançar neste mês")
+                            Text(
+                                if (passed) "O vencimento deste mês já passou." else "Lança hoje em vez de esperar o dia $day.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DesempenhoTheme.colors.textSecondary,
+                            )
+                        }
+                        Switch(payNow, { payChoice = it }, Modifier.semantics { contentDescription = "Lançar neste mês" })
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ativa", modifier = Modifier.weight(1f))
                     Switch(active, { active = it }, Modifier.semantics { contentDescription = "Conta ativa" })
@@ -258,6 +298,7 @@ fun RecurringDialog(
                             name = name.trim(), amount = parsed ?: 0.0, dayOfMonth = dom ?: 1, kind = kind,
                             categoryId = if (kind == MoneyKind.Income) null else category, active = active,
                         ),
+                        payNow && canPay && active,
                     )
                 },
                 enabled = name.isNotBlank() && parsed != null && dom != null,
