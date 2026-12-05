@@ -420,7 +420,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     dao.upsertRecurring(clean)
                     clean
                 }
-                if (payNow && saved.lastMonth < code) {
+                // Paga se ainda não há lançamento dela neste mês (mesmo que o mês já esteja
+                // marcado: o lançamento pode ter sido apagado).
+                if (payNow && Money.recurringEntries(saved, dao.allMoneyEntriesOnce(), today.value).isEmpty()) {
                     val (entry, updated) = Money.payNow(saved, today.value)
                     dao.insertMoneyEntries(listOf(entry))
                     dao.upsertRecurring(updated)
