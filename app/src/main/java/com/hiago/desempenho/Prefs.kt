@@ -63,6 +63,26 @@ class Prefs(context: Context) {
         _moneyGoals.value = g
     }
 
+    /** Última leitura do Forja: hora (epoch ms) e início do último treino lido; null = Forja não encontrado. */
+    data class ForjaStatus(val readAt: Long, val lastWorkout: Long?)
+
+    private val _forja = MutableStateFlow(
+        sp.getLong("forja_lido", -1L).takeIf { it >= 0 }?.let { ForjaStatus(it, sp.getLong("forja_treino", -1L).takeIf { t -> t >= 0 }) },
+    )
+    val forja: StateFlow<ForjaStatus?> = _forja.asStateFlow()
+
+    fun setForja(status: ForjaStatus?) {
+        sp.edit().apply {
+            if (status == null) {
+                remove("forja_lido"); remove("forja_treino")
+            } else {
+                putLong("forja_lido", status.readAt)
+                if (status.lastWorkout != null) putLong("forja_treino", status.lastWorkout) else remove("forja_treino")
+            }
+        }.apply()
+        _forja.value = status
+    }
+
     fun setTheme(mode: ThemeMode) {
         sp.edit().putString("tema", mode.name).apply()
         _theme.value = mode

@@ -19,6 +19,8 @@ import com.hiago.desempenho.data.MoneyCategory
 import com.hiago.desempenho.data.MoneyEntry
 import com.hiago.desempenho.data.MoneyKind
 import com.hiago.desempenho.data.MoneyMetrics
+import com.hiago.desempenho.data.Forja
+import com.hiago.desempenho.data.ForjaReader
 import com.hiago.desempenho.data.Recurring
 import com.hiago.desempenho.data.WealthSnapshot
 import kotlinx.coroutines.Dispatchers
@@ -149,6 +151,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshToday() {
         today.value = LocalDate.now().toEpochDay()
         applyDueRecurring()
+        syncForja()
+    }
+
+    /** Lê os últimos 30 dias do Forja (se instalado) e grava Academia, minutos de treino e peso. */
+    fun syncForja() {
+        if (demo.value != null) return
+        viewModelScope.launch {
+            val since = System.currentTimeMillis() - Forja.DAYS * 86_400_000L
+            val data = withContext(Dispatchers.IO) { ForjaReader.read(getApplication(), since) }
+            if (data == null) {
+                prefs.setForja(null)
+                return@launch
+            }
+            val items = dao.allItemsOnce()
+            val links = Forja.autoLinks(items)
+            val ids = listOfNotNull(links.gym, links.minutes, links.weight)
+            val existing = dao.allEntriesOnce().filter { it.itemId in ids }
+                .groupBy { it.itemId }.mapValues { (_, l) -> l.associateBy { it.day } }
+            val changes = Forja.merge(data.workouts, data.weights, links, existing)
+            if (changes.isNotEmpty()) dao.insertEntries(changes)
+            prefs.setForja(Prefs.ForjaStatus(System.currentTimeMillis(), data.workouts.maxOfOrNull { it.end }))
+        }
     }
 
     // ---------- registro ----------

@@ -13,6 +13,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.FitnessCenter
+import com.hiago.desempenho.data.Forja
 import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,6 +128,23 @@ fun SettingsScreen(
             SettingsRow(Icons.Rounded.Visibility, "Ver dados de exemplo", "Conhecer o app com 9 semanas inventadas. Nada é salvo.", onDemo)
         }
 
+        SectionHeader("Forja")
+        AppCard(padding = 0) {
+            val forja by prefs.forja.collectAsStateWithLifecycle()
+            val f = forja
+            val launch = remember { context.packageManager.getLaunchIntentForPackage(Forja.PACKAGE) }
+            SettingsRow(
+                Icons.Rounded.FitnessCenter,
+                if (f != null) "Forja conectado" else "Forja não encontrado",
+                when {
+                    f == null -> "Com o Forja instalado, o treino terminado marca Academia sozinho. Sem ele, marque à mão."
+                    f.lastWorkout != null -> "Último treino lido: " + forjaTime(f.lastWorkout)
+                    else -> "Nenhum treino nos últimos 30 dias"
+                },
+                onClick = { launch?.let { context.startActivity(it) } },
+            )
+        }
+
         SectionHeader("Sobre")
         AppCard(padding = 0) {
             SettingsRow(Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova", onClick = {
@@ -135,6 +154,13 @@ fun SettingsScreen(
             SettingsRow(Icons.Rounded.Widgets, "Catálogo de componentes", "Todos os componentes nos dois temas", onCatalog)
         }
     }
+}
+
+/** "qui, 4 dez · 19:52" */
+fun forjaTime(ms: Long): String {
+    val t = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+    return com.hiago.desempenho.ui.components.shortDate(t.toLocalDate().toEpochDay()) + " · " +
+        t.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 }
 
 /** Depois de quantos dias sem backup o app avisa. */
