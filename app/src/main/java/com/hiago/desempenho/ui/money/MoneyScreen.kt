@@ -52,6 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hiago.desempenho.AppState
 import com.hiago.desempenho.MainViewModel
+import com.hiago.desempenho.Prefs
+import com.hiago.desempenho.data.Recurring
+import androidx.compose.material3.Surface
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.data.Money
 import com.hiago.desempenho.data.MoneyCategory
 import com.hiago.desempenho.data.MoneyEntry
@@ -85,6 +89,7 @@ fun monthTitle(m: YearMonth): String =
 fun MoneyScreen(
     state: AppState,
     vm: MainViewModel,
+    prefs: Prefs,
     snackbar: SnackbarHostState,
     onOpenList: () -> Unit,
     modifier: Modifier = Modifier,
@@ -98,6 +103,11 @@ fun MoneyScreen(
     val byCat = Money.byCategory(inMonth)
     var sheet by remember { mutableStateOf<MoneyEntry?>(null) }
     var editCategory by remember { mutableStateOf<MoneyCategory?>(null) }
+    var editGoals by remember { mutableStateOf(false) }
+    var editRecurring by remember { mutableStateOf<Recurring?>(null) }
+    var editWealth by remember { mutableStateOf(false) }
+    val goals by prefs.moneyGoals.collectAsStateWithLifecycle()
+    val pending = state.money.filter { !it.confirmed }
     val scope = rememberCoroutineScope()
 
     Box(modifier) {
@@ -116,7 +126,14 @@ fun MoneyScreen(
                 }
             }
 
+            if (pending.isNotEmpty()) {
+                PendingCard(pending.size) { sheet = pending.first() }
+            }
+
             BudgetCard(summary, isCurrent = month == todayMonth, onSetBudget = { editCategory = state.moneyCategories.firstOrNull() })
+
+            SectionHeader("Metas do mês")
+            GoalsRow(summary, goals) { editGoals = true }
 
             SectionHeader("Orçamento por categoria")
             AppCard(padding = 0) {
@@ -131,6 +148,16 @@ fun MoneyScreen(
                     CategoryRow(MoneyCategory(id = -1, name = "Sem categoria", icon = "❔"), none, summary.pace) {}
                 }
             }
+
+            SectionHeader("Contas fixas") {
+                TextButton(onClick = { editRecurring = Recurring(name = "", amount = 0.0, dayOfMonth = 5, categoryId = 1) }) {
+                    Text("+ Nova")
+                }
+            }
+            RecurringCard(state.recurring, state::moneyCategory) { editRecurring = it }
+
+            SectionHeader("Patrimônio")
+            WealthCard(state.wealth, state.today) { editWealth = true }
 
             SectionHeader("Últimos lançamentos") {
                 if (state.money.isNotEmpty()) TextButton(onClick = onOpenList) { Text("Ver todos") }
@@ -158,6 +185,25 @@ fun MoneyScreen(
         )
     }
 
+    if (editGoals) {
+        GoalsDialog(goals, onSave = { prefs.setMoneyGoals(it); editGoals = false }, onDismiss = { editGoals = false })
+    }
+    editRecurring?.let { r ->
+        RecurringDialog(
+            initial = r,
+            categories = state.moneyCategories,
+            onSave = { vm.saveRecurring(it); editRecurring = null },
+            onDelete = { vm.deleteRecurring(it); editRecurring = null },
+            onDismiss = { editRecurring = null },
+        )
+    }
+    if (editWealth) {
+        WealthDialog(
+            current = state.wealth.lastOrNull()?.value,
+            onSave = { vm.saveWealth(it); editWealth = false },
+            onDismiss = { editWealth = false },
+        )
+    }
     sheet?.let { e ->
         MoneySheet(
             initial = e.takeIf { it.id != 0L },
@@ -165,7 +211,7 @@ fun MoneyScreen(
             suggestedCategory = Money.mostUsed(state.money, state.today),
             last = Money.lastManual(state.money),
             today = state.today,
-            onSave = { entry, n -> vm.addMoney(entry, n) },
+            onSave = { entry, n -> if (!e.confirmed) vm.confirmMoney(entry) else vm.addMoney(entry, n) },
             onDelete = { del ->
                 vm.deleteMoney(del) { removed ->
                     scope.launch { snackbar.showUndo("Lançamento apagado") { vm.restoreMoney(removed) } }
@@ -176,6 +222,28 @@ fun MoneyScreen(
     }
     editCategory?.let { c ->
         CategoryDialog(c, onSave = { vm.saveMoneyCategory(it); editCategory = null }, onDismiss = { editCategory = null })
+    }
+}
+
+/** Contas fixas que entraram sozinhas e esperam conferência. */
+@Composable
+private fun PendingCard(count: Int, onClick: () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("🔁", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (count == 1) "1 conta fixa entrou e espera conferência" else "$count contas fixas entraram e esperam conferência",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            Text("Conferir", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        }
     }
 }
 

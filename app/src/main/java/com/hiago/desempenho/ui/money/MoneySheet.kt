@@ -1,6 +1,6 @@
 package com.hiago.desempenho.ui.money
 
-import androidx.compose.foundation.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -214,7 +214,9 @@ fun MoneySheet(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = ::save, enabled = amount > 0, modifier = Modifier.heightIn(min = 48.dp)) { Text("Salvar") }
+                Button(onClick = ::save, enabled = amount > 0, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (initial?.confirmed == false) "Confirmar" else "Salvar")
+                }
             }
         }
     }

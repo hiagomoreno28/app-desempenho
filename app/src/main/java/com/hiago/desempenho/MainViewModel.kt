@@ -138,7 +138,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val message: StateFlow<String?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
-    fun refreshToday() { today.value = LocalDate.now().toEpochDay() }
+    fun refreshToday() {
+        today.value = LocalDate.now().toEpochDay()
+        applyDueRecurring()
+    }
 
     // ---------- registro ----------
 
@@ -289,6 +292,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (dao.moneyCategoryCount() == 0) dao.insertMoneyCategories(Money.defaultCategories)
         }
+        applyDueRecurring()
     }
 
     /** Lança um gasto/entrada/aporte; com [installments] > 1 vira uma linha por mês. */
@@ -323,6 +327,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreMoney(entries: List<MoneyEntry>) {
         if (locked()) return
         viewModelScope.launch { dao.insertMoneyEntries(entries) }
+    }
+
+    /** Lança as contas fixas que já venceram este mês (ficam "a conferir"). */
+    fun applyDueRecurring() {
+        if (demo.value != null) return
+        viewModelScope.launch {
+            val (entries, updated) = Money.dueRecurring(dao.allRecurringOnce(), today.value)
+            if (entries.isEmpty()) return@launch
+            db.withTransaction {
+                dao.insertMoneyEntries(entries)
+                dao.updateRecurring(updated)
+            }
+        }
+    }
+
+    /** Marca uma conta fixa lançada sozinha como conferida (pode ter mudado o valor). */
+    fun confirmMoney(entry: MoneyEntry) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertMoneyEntry(entry.copy(confirmed = true)) }
+    }
+
+    fun saveRecurring(r: Recurring) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = r.copy(name = r.name.trim())
+            if (clean.name.isEmpty() || clean.amount <= 0) return@launch
+            // conta nova cujo vencimento deste mês já passou: não lança para trás, começa no mês que vem
+            val fresh = if (clean.id == 0L && today.value >= Money.dayIn(Money.month(today.value), clean.dayOfMonth)) {
+                clean.copy(lastMonth = Money.code(Money.month(today.value)))
+            } else {
+                clean
+            }
+            dao.upsertRecurring(fresh)
+            applyDueRecurring()
+        }
+    }
+
+    fun deleteRecurring(r: Recurring) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteRecurring(r.id) }
+    }
+
+    fun saveWealth(value: Double) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertWealth(WealthSnapshot(today.value, value)) }
+    }
+
+    fun deleteWealth(day: Long) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteWealth(day) }
     }
 
     fun saveMoneyCategory(category: MoneyCategory) {

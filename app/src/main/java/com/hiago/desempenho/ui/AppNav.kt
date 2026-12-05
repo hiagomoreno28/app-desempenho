@@ -217,6 +217,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             Tab.Dinheiro -> MoneyScreen(
                 state = state,
                 vm = vm,
+                prefs = prefs,
                 snackbar = snackbar,
                 onOpenList = { push(Route.MONEY_LIST) },
                 modifier = m,
