@@ -189,7 +189,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    }
 
     // ---------- registro ----------
 
