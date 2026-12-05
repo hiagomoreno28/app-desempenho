@@ -63,6 +63,7 @@ fun SettingsScreen(
     prefs: Prefs,
     hasData: Boolean,
     onDemo: () -> Unit,
+    onForjaSync: () -> Unit,
     onBackup: () -> Unit,
     onCatalog: () -> Unit,
     onAreasItems: () -> Unit,
@@ -131,18 +132,29 @@ fun SettingsScreen(
         SectionHeader("Forja")
         AppCard(padding = 0) {
             val forja by prefs.forja.collectAsStateWithLifecycle()
+            val error by prefs.forjaError.collectAsStateWithLifecycle()
             val f = forja
             val launch = remember { context.packageManager.getLaunchIntentForPackage(Forja.PACKAGE) }
             SettingsRow(
                 Icons.Rounded.FitnessCenter,
-                if (f != null) "Forja conectado" else "Forja não encontrado",
                 when {
-                    f == null -> "Com o Forja instalado, o treino terminado marca Academia sozinho. Sem ele, marque à mão."
-                    f.lastWorkout != null -> "Último treino lido: " + forjaTime(f.lastWorkout)
-                    else -> "Nenhum treino nos últimos 30 dias"
+                    f != null -> "Forja conectado"
+                    error != null -> "Forja instalado, mas sem conexão"
+                    else -> "Forja não encontrado"
                 },
-                onClick = { launch?.let { context.startActivity(it) } },
+                when {
+                    f == null && error != null -> "Motivo: $error. Toque para tentar de novo."
+                    f == null -> "Com o Forja instalado, o treino terminado marca Academia sozinho. Toque para procurar de novo."
+                    f.lastWorkout != null -> "Último treino lido: " + forjaTime(f.lastWorkout) + ". Toque para ler agora."
+                    else -> "Nenhum treino nos últimos 30 dias. Toque para ler agora."
+                },
+                onClick = onForjaSync,
+                warn = f == null && error != null,
             )
+            if (launch != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                SettingsRow(Icons.Rounded.FitnessCenter, "Abrir o Forja", null, onClick = { context.startActivity(launch) })
+            }
         }
 
         SectionHeader("Sobre")
