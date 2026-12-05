@@ -128,9 +128,9 @@ fun SettingsScreen(
 
         SectionHeader("Sobre")
         AppCard(padding = 0) {
-            SettingsRow(Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova") {
+            SettingsRow(Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova", onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_URL)))
-            }
+            })
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             SettingsRow(Icons.Rounded.Widgets, "Catálogo de componentes", "Todos os componentes nos dois temas", onCatalog)
         }
