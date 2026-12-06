@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hiago.desempenho.data.Money
+import com.hiago.desempenho.data.MoneyAccount
 import com.hiago.desempenho.data.MoneyCategory
 import com.hiago.desempenho.data.MoneyEntry
 import com.hiago.desempenho.data.MoneyKind
@@ -72,6 +73,7 @@ fun MoneySheet(
     suggestedCategory: Long?,
     last: MoneyEntry?,
     today: Long,
+    accounts: List<MoneyAccount> = emptyList(),
     onSave: (entry: MoneyEntry, installments: Int) -> Unit,
     onDelete: ((MoneyEntry) -> Unit)?,
     onDismiss: () -> Unit,
@@ -80,10 +82,11 @@ fun MoneySheet(
     val haptics = rememberHaptics()
     val editing = initial != null && initial.id != 0L
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: MoneyKind.Expense) }
-    var digits by rememberSaveable { mutableStateOf(initial?.let { (it.amount * 100).roundToLong().toString() } ?: "") }
+    var digits by rememberSaveable { mutableStateOf(initial?.takeIf { it.amount > 0 }?.let { (it.amount * 100).roundToLong().toString() } ?: "") }
     var category by rememberSaveable {
         mutableStateOf(initial?.categoryId ?: suggestedCategory ?: categories.firstOrNull()?.id)
     }
+    var account by rememberSaveable { mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id) }
     var day by rememberSaveable { mutableLongStateOf(initial?.day ?: today) }
     var description by rememberSaveable { mutableStateOf(initial?.description ?: "") }
     var payment by rememberSaveable { mutableStateOf(initial?.payment ?: "") }
@@ -91,6 +94,8 @@ fun MoneySheet(
     var more by rememberSaveable { mutableStateOf(editing && (initial?.description?.isNotEmpty() == true || initial?.payment?.isNotEmpty() == true)) }
     val amount = Money.fromCents(digits)
     val active = categories.filter { !it.archived }
+    /** Aporte e resgate vão para a categoria de investimentos do orçamento. */
+    val investCategory = active.firstOrNull { it.name.contains("invest", ignoreCase = true) }?.id
 
     fun save() {
         if (amount <= 0) return
@@ -99,7 +104,12 @@ fun MoneySheet(
             day = day,
             kind = kind,
             amount = amount,
-            categoryId = if (kind == MoneyKind.Income) null else category,
+            categoryId = when {
+                kind == MoneyKind.Income -> null
+                kind.movesAccount -> investCategory ?: category
+                else -> category
+            },
+            accountId = if (kind.movesAccount) account else null,
             description = description.trim(),
             payment = payment,
             confirmed = true,
@@ -130,6 +140,7 @@ fun MoneySheet(
                         kind = last.kind
                         digits = (last.amount * 100).roundToLong().toString()
                         category = last.categoryId
+                        if (last.accountId != null) account = last.accountId
                         description = last.description
                         payment = last.payment
                     }) { Text("Repetir último") }
@@ -153,7 +164,31 @@ fun MoneySheet(
                 color = if (amount > 0) MaterialTheme.colorScheme.onSurface else DesempenhoTheme.colors.textSecondary,
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             )
-            if (kind != MoneyKind.Income) {
+            if (kind.movesAccount) {
+                if (accounts.isEmpty()) {
+                    Text(
+                        "Crie uma caixinha no card Investimentos para separar reserva e ações.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesempenhoTheme.colors.textSecondary,
+                    )
+                } else {
+                    Text(
+                        if (kind == MoneyKind.Investment) "Para qual caixinha?" else "De qual caixinha?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesempenhoTheme.colors.textSecondary,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        accounts.forEach { a ->
+                            FilterChip(
+                                selected = account == a.id,
+                                onClick = { account = a.id },
+                                label = { Text("${a.icon} ${a.name}") },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                }
+            } else if (kind != MoneyKind.Income) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     active.forEach { c ->
                         FilterChip(

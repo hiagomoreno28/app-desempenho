@@ -123,7 +123,7 @@ fun MoneyListScreen(state: AppState, vm: MainViewModel, onBack: () -> Unit) {
                     )
                 }
                 items(entries, key = { it.id }) { e ->
-                    MoneyRow(e, state.moneyCategory(e.categoryId), showDate = false) { sheet = e }
+                    MoneyRow(e, state.moneyCategory(e.categoryId), showDate = false, account = state.account(e.accountId)) { sheet = e }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(start = 64.dp))
                 }
             }
@@ -137,6 +137,7 @@ fun MoneyListScreen(state: AppState, vm: MainViewModel, onBack: () -> Unit) {
             suggestedCategory = null,
             last = null,
             today = state.today,
+            accounts = state.accounts,
             onSave = { entry, n -> vm.addMoney(entry, n) },
             onDelete = { del ->
                 vm.deleteMoney(del) { removed ->

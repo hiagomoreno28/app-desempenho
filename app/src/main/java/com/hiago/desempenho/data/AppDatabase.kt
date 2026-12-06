@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         Area::class, Item::class, Entry::class, DayNote::class,
         MoneyCategory::class, MoneyEntry::class, Recurring::class, WealthSnapshot::class,
+        MoneyAccount::class, AccountBalance::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,8 +24,16 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
+
+        /** Versão 4 → 5: caixinhas de investimento (as padrão são criadas ao abrir o Dinheiro). */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Schema5.accounts.forEach(db::execSQL)
+                Schema5.alter.forEach(db::execSQL)
+            }
+        }
 
         /** Versão 3 → 4: tabelas da aba Dinheiro. */
         val MIGRATION_3_4 = object : Migration(3, 4) {

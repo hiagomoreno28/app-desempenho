@@ -34,11 +34,21 @@ object Money {
     fun total(entries: List<MoneyEntry>, kind: MoneyKind = MoneyKind.Expense): Double =
         entries.filter { it.kind == kind }.sumOf { it.amount }
 
-    /** O que sai do orçamento: gastos e aportes (aporte é uma categoria do orçamento, como Investimentos). */
-    fun outflow(entries: List<MoneyEntry>): Double = entries.filter { it.kind != MoneyKind.Income }.sumOf { it.amount }
+    /** Quanto o lançamento pesa no orçamento: gasto e aporte somam, resgate desconta, entrada não conta. */
+    fun budgetAmount(e: MoneyEntry): Double = when (e.kind) {
+        MoneyKind.Expense, MoneyKind.Investment -> e.amount
+        MoneyKind.Withdrawal -> -e.amount
+        MoneyKind.Income -> 0.0
+    }
+
+    /** O que sai do orçamento: gastos e aportes líquidos (aporte − resgate, na categoria Investimentos). */
+    fun outflow(entries: List<MoneyEntry>): Double = entries.filter { it.kind != MoneyKind.Income }.sumOf { budgetAmount(it) }
 
     fun byCategory(entries: List<MoneyEntry>): Map<Long?, Double> =
-        entries.filter { it.kind != MoneyKind.Income }.groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { it.amount } }
+        entries.filter { it.kind != MoneyKind.Income }.groupBy { it.categoryId }.mapValues { (_, l) -> l.sumOf { budgetAmount(it) } }
+
+    /** Aportes menos resgates. */
+    fun netInvested(entries: List<MoneyEntry>): Double = total(entries, MoneyKind.Investment) - total(entries, MoneyKind.Withdrawal)
 
     /** Soma dos orçamentos (null se nenhuma categoria tem orçamento). */
     fun budget(categories: List<MoneyCategory>): Double? =
@@ -47,12 +57,13 @@ object Money {
     /** Resumo do mês para o topo da aba. */
     data class MonthSummary(
         val month: YearMonth,
-        /** Gastos e aportes do mês (o que conta contra o orçamento). */
+        /** Gastos e aportes líquidos do mês (o que conta contra o orçamento). */
         val spent: Double,
         /** Só os gastos (sem aportes). */
         val expenses: Double,
         val budget: Double?,
         val income: Double,
+        /** Aportes menos resgates. */
         val invested: Double,
         val installments: Double,
         /** Fração do mês já passada (0..1), para o traço na barra. */
@@ -86,7 +97,7 @@ object Money {
             expenses = total(list),
             budget = budget(categories),
             income = total(list, MoneyKind.Income),
-            invested = total(list, MoneyKind.Investment),
+            invested = netInvested(list),
             installments = list.filter { it.kind == MoneyKind.Expense && it.isInstallment }.sumOf { it.amount },
             pace = pace,
             daysLeft = left,
@@ -147,6 +158,7 @@ object Money {
                 description = it.name,
                 recurringId = it.id,
                 confirmed = false,
+                accountId = it.accountId,
             )
         }
         return entries to due.map { it.copy(lastMonth = code) }
@@ -188,6 +200,7 @@ object Money {
         description = r.name,
         recurringId = r.id,
         confirmed = true,
+        accountId = r.accountId,
     ) to r.copy(lastMonth = maxOf(r.lastMonth, code(month(today))))
 
     /** Lê um valor digitado ("1.234,56", "12,5", "12.5"). */

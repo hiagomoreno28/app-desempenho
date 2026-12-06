@@ -307,8 +307,8 @@ fun TodayScreen(
         }
         item(key = "gastos") {
             DayMoney(
-                spent = state.money.filter { it.day == day && it.kind != MoneyKind.Income }.sumOf { it.amount },
-                count = state.money.count { it.day == day && it.kind != MoneyKind.Income },
+                spent = state.money.filter { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) }.sumOf { it.amount },
+                count = state.money.count { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) },
                 limit = MoneyMetrics.dailyLimit(state.moneyCategories, state.recurring, day),
                 onAdd = { moneySheet = true },
             )
@@ -333,6 +333,7 @@ fun TodayScreen(
             suggestedCategory = Money.mostUsed(state.money, state.today),
             last = Money.lastManual(state.money),
             today = state.today,
+            accounts = state.accounts,
             onSave = { entry, n -> vm.addMoney(entry, n) },
             onDelete = null,
             onDismiss = { moneySheet = false },
