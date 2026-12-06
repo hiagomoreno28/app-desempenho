@@ -14,7 +14,8 @@ import java.time.LocalDate
  *                "goalWeekly": true, ... , "createdAt": "2026-11-01" } ],
  *   "entries": [ { "item": 1, "day": "2026-12-01", "value": 45, "skipped": false, "note": null } ],
  *   "dayNotes": [ { "day": "2026-12-01", "energy": "", "drain": "", "tomorrow": "", "free": "" } ],
- *   "money": { "categories": [...], "entries": [...], "recurring": [...], "wealth": [...] } }
+ *   "money": { "categories": [...], "entries": [...], "recurring": [...], "wealth": [...],
+ *              "accounts": [...], "balances": [ { "account": 1, "day": "2026-12-01", "value": 1000 } ] } }
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
@@ -33,6 +34,8 @@ object Backup {
         val money: List<MoneyEntry> = emptyList(),
         val recurring: List<Recurring> = emptyList(),
         val wealth: List<WealthSnapshot> = emptyList(),
+        val accounts: List<MoneyAccount> = emptyList(),
+        val balances: List<AccountBalance> = emptyList(),
     ) {
         val days: Int get() = entries.map { it.day }.distinct().size
         val firstDay: Long? get() = entries.minOfOrNull { it.day }
@@ -108,7 +111,8 @@ object Backup {
                     .put("description", m.description).put("payment", m.payment)
                     .put("installmentGroup", m.installmentGroup ?: JSONObject.NULL)
                     .put("installment", m.installment).put("installments", m.installments)
-                    .put("recurring", m.recurringId ?: JSONObject.NULL).put("confirmed", m.confirmed),
+                    .put("recurring", m.recurringId ?: JSONObject.NULL).put("confirmed", m.confirmed)
+                    .put("account", m.accountId ?: JSONObject.NULL),
             )
         }
         val rec = JSONArray()
@@ -116,12 +120,26 @@ object Backup {
             rec.put(
                 JSONObject().put("id", r.id).put("name", r.name).put("kind", r.kind.name).put("amount", r.amount)
                     .put("category", r.categoryId ?: JSONObject.NULL).put("dayOfMonth", r.dayOfMonth)
-                    .put("active", r.active).put("lastMonth", r.lastMonth),
+                    .put("active", r.active).put("lastMonth", r.lastMonth)
+                    .put("account", r.accountId ?: JSONObject.NULL),
             )
         }
         val wealth = JSONArray()
         content.wealth.sortedBy { it.day }.forEach { w ->
             wealth.put(JSONObject().put("day", LocalDate.ofEpochDay(w.day).toString()).put("value", w.value))
+        }
+        val accounts = JSONArray()
+        content.accounts.forEach { a ->
+            accounts.put(
+                JSONObject().put("id", a.id).put("name", a.name).put("icon", a.icon)
+                    .put("targetMonths", a.targetMonths ?: JSONObject.NULL).put("position", a.position).put("archived", a.archived),
+            )
+        }
+        val balances = JSONArray()
+        content.balances.sortedWith(compareBy({ it.day }, { it.accountId })).forEach { b ->
+            balances.put(
+                JSONObject().put("account", b.accountId).put("day", LocalDate.ofEpochDay(b.day).toString()).put("value", b.value),
+            )
         }
         return JSONObject()
             .put("app", "desempenho")
@@ -131,7 +149,9 @@ object Backup {
             .put("items", items)
             .put("entries", entries)
             .put("dayNotes", notes)
-            .put("money", JSONObject().put("categories", cats).put("entries", money).put("recurring", rec).put("wealth", wealth))
+            .put("money", JSONObject().put("categories", cats).put("entries", money).put("recurring", rec).put("wealth", wealth)
+                    .put("accounts", accounts).put("balances", balances),
+            )
             .toString(2)
     }
 
@@ -278,6 +298,31 @@ object Backup {
                 archived = o.optBoolean("archived", false),
             )
         }
+        val accIds = mutableMapOf<Long, Long>()
+        val accounts = mutableListOf<MoneyAccount>()
+        val accArr = m.optJSONArray("accounts") ?: JSONArray()
+        for (i in 0 until accArr.length()) {
+            val o = accArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            accIds[o.optLong("id", id)] = id
+            accounts += MoneyAccount(
+                id = id,
+                name = o.optString("name").ifBlank { "Caixinha ${i + 1}" },
+                icon = o.optString("icon").ifEmpty { "🏦" },
+                targetMonths = optLong(o, "targetMonths")?.toInt(),
+                position = o.optInt("position", i),
+                archived = o.optBoolean("archived", false),
+            )
+        }
+        val balances = mutableListOf<AccountBalance>()
+        val balArr = m.optJSONArray("balances") ?: JSONArray()
+        for (i in 0 until balArr.length()) {
+            val o = balArr.getJSONObject(i)
+            val acc = optLong(o, "account")?.let { accIds[it] } ?: continue
+            val value = o.optDouble("value")
+            if (value.isNaN()) continue
+            balances += AccountBalance(acc, parseDay(o.optString("day")), value)
+        }
         val recIds = mutableMapOf<Long, Long>()
         val rec = mutableListOf<Recurring>()
         val recArr = m.optJSONArray("recurring") ?: JSONArray()
@@ -294,6 +339,7 @@ object Backup {
                 dayOfMonth = o.optInt("dayOfMonth", 1).coerceIn(1, 31),
                 active = o.optBoolean("active", true),
                 lastMonth = o.optInt("lastMonth", 0),
+                accountId = optLong(o, "account")?.let { accIds[it] },
             )
         }
         val money = mutableListOf<MoneyEntry>()
@@ -315,6 +361,7 @@ object Backup {
                 installments = o.optInt("installments", 0),
                 recurringId = optLong(o, "recurring")?.let { recIds[it] },
                 confirmed = o.optBoolean("confirmed", true),
+                accountId = optLong(o, "account")?.let { accIds[it] },
             )
         }
         val wealth = mutableListOf<WealthSnapshot>()
@@ -326,6 +373,7 @@ object Backup {
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
+            accounts = accounts, balances = balances.distinctBy { it.accountId to it.day },
         )
     }
 

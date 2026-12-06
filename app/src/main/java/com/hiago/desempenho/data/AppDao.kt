@@ -202,4 +202,57 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWealth(list: List<WealthSnapshot>)
+
+    // ---------- caixinhas ----------
+
+    @Query("SELECT * FROM money_accounts ORDER BY position, id")
+    fun accounts(): Flow<List<MoneyAccount>>
+
+    @Query("SELECT * FROM money_balances ORDER BY day")
+    fun balances(): Flow<List<AccountBalance>>
+
+    @Query("SELECT COUNT(*) FROM money_accounts")
+    suspend fun accountCount(): Int
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM money_accounts")
+    suspend fun nextAccountPosition(): Int
+
+    @Upsert
+    suspend fun upsertAccount(a: MoneyAccount)
+
+    @Insert
+    suspend fun insertAccountOne(a: MoneyAccount): Long
+
+    @Query("DELETE FROM money_accounts WHERE id = :id")
+    suspend fun deleteAccount(id: Long)
+
+    @Query("DELETE FROM money_balances WHERE accountId = :id")
+    suspend fun deleteBalancesOf(id: Long)
+
+    @Query("UPDATE money_entries SET accountId = NULL WHERE accountId = :id")
+    suspend fun detachEntries(id: Long)
+
+    @Query("UPDATE money_recurring SET accountId = NULL WHERE accountId = :id")
+    suspend fun detachRecurring(id: Long)
+
+    @Upsert
+    suspend fun upsertBalance(b: AccountBalance)
+
+    @Query("SELECT * FROM money_accounts ORDER BY position, id")
+    suspend fun allAccountsOnce(): List<MoneyAccount>
+
+    @Query("SELECT * FROM money_balances ORDER BY day")
+    suspend fun allBalancesOnce(): List<AccountBalance>
+
+    @Query("DELETE FROM money_accounts")
+    suspend fun deleteAllAccounts()
+
+    @Query("DELETE FROM money_balances")
+    suspend fun deleteAllBalances()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAccounts(list: List<MoneyAccount>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBalances(list: List<AccountBalance>)
 }

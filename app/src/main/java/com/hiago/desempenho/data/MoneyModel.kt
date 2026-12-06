@@ -4,8 +4,16 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** Tipo de lançamento: gasto, entrada (renda) ou aporte (dinheiro guardado/investido). */
-enum class MoneyKind(val label: String) { Expense("Gasto"), Income("Entrada"), Investment("Aporte") }
+/**
+ * Tipo de lançamento: gasto, entrada (renda), aporte (dinheiro que vai para uma caixinha)
+ * ou resgate (dinheiro que sai de uma caixinha e volta para a conta).
+ */
+enum class MoneyKind(val label: String) {
+    Expense("Gasto"), Income("Entrada"), Investment("Aporte"), Withdrawal("Resgate");
+
+    /** Aporte e resgate movimentam uma caixinha. */
+    val movesAccount get() = this == Investment || this == Withdrawal
+}
 
 /** Categoria de gasto, com orçamento mensal opcional. */
 @Entity(tableName = "money_categories")
@@ -40,6 +48,8 @@ data class MoneyEntry(
     val installments: Int = 0,
     val recurringId: Long? = null,
     val confirmed: Boolean = true,
+    /** Caixinha do aporte/resgate (null nos outros tipos). */
+    val accountId: Long? = null,
 ) {
     val isInstallment get() = installments > 1
 }
@@ -57,9 +67,34 @@ data class Recurring(
     val active: Boolean = true,
     /** Último mês lançado, como aaaamm (0 = nunca). */
     val lastMonth: Int = 0,
+    /** Caixinha, se for um aporte fixo. */
+    val accountId: Long? = null,
 )
 
-/** Patrimônio investido informado à mão (normalmente uma vez por mês). */
+/**
+ * Caixinha de investimento (reserva de emergência, ações, ...). O saldo vem do último valor
+ * informado ([AccountBalance]) mais os aportes e resgates lançados depois dele.
+ */
+@Entity(tableName = "money_accounts")
+data class MoneyAccount(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val icon: String = "🏦",
+    /** Meta em meses de gasto (reserva de emergência); null = sem meta. */
+    val targetMonths: Int? = null,
+    val position: Int = 0,
+    val archived: Boolean = false,
+)
+
+/** Saldo de uma caixinha informado à mão num dia (valor da carteira, rendimento da reserva). */
+@Entity(tableName = "money_balances", primaryKeys = ["accountId", "day"])
+data class AccountBalance(
+    val accountId: Long,
+    val day: Long,
+    val value: Double,
+)
+
+/** Patrimônio total informado à mão antes das caixinhas (fica como histórico). */
 @Entity(tableName = "money_wealth")
 data class WealthSnapshot(
     @PrimaryKey val day: Long,

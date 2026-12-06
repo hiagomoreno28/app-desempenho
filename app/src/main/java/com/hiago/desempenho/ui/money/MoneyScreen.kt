@@ -57,6 +57,8 @@ import com.hiago.desempenho.data.Recurring
 import androidx.compose.material3.Surface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.data.Money
+import com.hiago.desempenho.data.Invest
+import com.hiago.desempenho.data.MoneyAccount
 import com.hiago.desempenho.data.MoneyCategory
 import com.hiago.desempenho.data.MoneyEntry
 import com.hiago.desempenho.data.MoneyKind
@@ -105,7 +107,8 @@ fun MoneyScreen(
     var editCategory by remember { mutableStateOf<MoneyCategory?>(null) }
     var editGoals by remember { mutableStateOf(false) }
     var editRecurring by remember { mutableStateOf<Recurring?>(null) }
-    var editWealth by remember { mutableStateOf(false) }
+    var editAccount by remember { mutableStateOf<MoneyAccount?>(null) }
+    val monthlyExpenses = remember(state.money, state.today) { Invest.monthlyExpenses(state.money, state.today) }
     val goals by prefs.moneyGoals.collectAsStateWithLifecycle()
     val pending = state.money.filter { !it.confirmed }
     val scope = rememberCoroutineScope()
@@ -162,8 +165,14 @@ fun MoneyScreen(
                 onPay = { vm.payRecurring(it) },
             )
 
-            SectionHeader("Patrimônio")
-            WealthCard(state.wealth, state.today) { editWealth = true }
+            SectionHeader("Investimentos")
+            InvestCard(
+                statuses = state.investStatus,
+                history = state.wealthHistory,
+                monthlyExpenses = monthlyExpenses,
+                onOpen = { editAccount = it },
+                onNew = { editAccount = MoneyAccount(name = "", icon = "🏦") },
+            )
 
             SectionHeader("Últimos lançamentos") {
                 if (state.money.isNotEmpty()) TextButton(onClick = onOpenList) { Text("Ver todos") }
@@ -178,7 +187,7 @@ fun MoneyScreen(
                 AppCard(padding = 0) {
                     inMonth.take(3).forEachIndexed { i, e ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        MoneyRow(e, state.moneyCategory(e.categoryId)) { sheet = e }
+                        MoneyRow(e, state.moneyCategory(e.categoryId), account = state.account(e.accountId)) { sheet = e }
                     }
                 }
             }
@@ -200,25 +209,35 @@ fun MoneyScreen(
             categories = state.moneyCategories,
             state = r.takeIf { it.id != 0L }?.let { Money.recurringState(it, state.money, state.today) },
             today = state.today,
+            accounts = state.accounts,
             onSave = { rec, pay -> vm.saveRecurring(rec, pay); editRecurring = null },
             onDelete = { vm.deleteRecurring(it); editRecurring = null },
             onDismiss = { editRecurring = null },
         )
     }
-    if (editWealth) {
-        WealthDialog(
-            current = state.wealth.lastOrNull()?.value,
-            onSave = { vm.saveWealth(it); editWealth = false },
-            onDismiss = { editWealth = false },
+    editAccount?.let { a ->
+        val existing = a.id != 0L
+        AccountDialog(
+            initial = a,
+            status = state.investStatus.firstOrNull { it.account.id == a.id },
+            monthlyExpenses = monthlyExpenses,
+            onSave = { acc, balance -> vm.saveAccount(acc, balance); editAccount = null },
+            onMove = if (existing) { kind ->
+                editAccount = null
+                sheet = MoneyEntry(day = state.today, amount = 0.0, kind = kind, accountId = a.id)
+            } else null,
+            onDelete = if (existing) { { vm.deleteAccount(a); editAccount = null } } else null,
+            onDismiss = { editAccount = null },
         )
     }
     sheet?.let { e ->
         MoneySheet(
-            initial = e.takeIf { it.id != 0L },
+            initial = e.takeIf { it.id != 0L || it.kind != MoneyKind.Expense },
             categories = state.moneyCategories,
             suggestedCategory = Money.mostUsed(state.money, state.today),
             last = Money.lastManual(state.money),
             today = state.today,
+            accounts = state.accounts,
             onSave = { entry, n -> if (!e.confirmed) vm.confirmMoney(entry) else vm.addMoney(entry, n) },
             onDelete = { del ->
                 vm.deleteMoney(del) { removed ->
@@ -368,12 +387,22 @@ private fun CategoryRow(c: MoneyCategory, spent: Double, pace: Double, onClick: 
 }
 
 @Composable
-fun MoneyRow(e: MoneyEntry, category: MoneyCategory?, showDate: Boolean = true, onClick: () -> Unit) {
+fun MoneyRow(
+    e: MoneyEntry,
+    category: MoneyCategory?,
+    showDate: Boolean = true,
+    account: MoneyAccount? = null,
+    onClick: () -> Unit,
+) {
     val colors = DesempenhoTheme.colors
     val title = e.description.ifBlank { category?.name ?: e.kind.label }
     val sub = buildList {
         if (showDate) add(shortDate(e.day))
-        if (e.description.isNotBlank() && category != null) add(category.name)
+        if (e.kind.movesAccount) {
+            add(e.kind.label + (account?.let { " · ${it.name}" } ?: ""))
+        } else if (e.description.isNotBlank() && category != null) {
+            add(category.name)
+        }
         if (e.isInstallment) add("parcela ${e.installment}/${e.installments}")
         if (e.payment.isNotBlank()) add(e.payment)
         if (!e.confirmed) add("conferir")
@@ -383,7 +412,7 @@ fun MoneyRow(e: MoneyEntry, category: MoneyCategory?, showDate: Boolean = true, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ItemIcon(
-            category?.icon ?: if (e.kind == MoneyKind.Income) "💰" else "💸",
+            (if (e.kind.movesAccount) account?.icon else null) ?: category?.icon ?: if (e.kind == MoneyKind.Income) "💰" else "💸",
             category?.let { colors.area(it.colorIndex) } ?: colors.better,
             size = 36,
         )
@@ -395,11 +424,11 @@ fun MoneyRow(e: MoneyEntry, category: MoneyCategory?, showDate: Boolean = true, 
             }
         }
         Text(
-            (if (e.kind == MoneyKind.Income) "+ " else "") + fmtMoney(e.amount),
+            (if (e.kind == MoneyKind.Income || e.kind == MoneyKind.Withdrawal) "+ " else "") + fmtMoney(e.amount),
             style = MaterialTheme.typography.bodyLarge,
             color = when (e.kind) {
                 MoneyKind.Income -> colors.better
-                MoneyKind.Investment -> MaterialTheme.colorScheme.primary
+                MoneyKind.Investment, MoneyKind.Withdrawal -> MaterialTheme.colorScheme.primary
                 MoneyKind.Expense -> MaterialTheme.colorScheme.onSurface
             },
         )

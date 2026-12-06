@@ -41,10 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.data.Money
+import com.hiago.desempenho.data.MoneyAccount
 import com.hiago.desempenho.data.MoneyCategory
 import com.hiago.desempenho.data.MoneyKind
 import com.hiago.desempenho.data.Recurring
-import com.hiago.desempenho.data.WealthSnapshot
 import com.hiago.desempenho.ui.components.AppCard
 import com.hiago.desempenho.ui.components.Sparkline
 import com.hiago.desempenho.ui.components.fmt
@@ -145,7 +145,7 @@ fun GoalsDialog(goals: Prefs.MoneyGoals, onSave: (Prefs.MoneyGoals) -> Unit, onD
 }
 
 @Composable
-private fun NumberField(value: String, onChange: (String) -> Unit, label: String, error: Boolean) {
+internal fun NumberField(value: String, onChange: (String) -> Unit, label: String, error: Boolean) {
     OutlinedTextField(
         value,
         onChange,
@@ -220,6 +220,7 @@ fun RecurringDialog(
     /** Situação no mês (null = conta nova). */
     state: Money.RecurringState?,
     today: Long,
+    accounts: List<MoneyAccount> = emptyList(),
     onSave: (Recurring, payNow: Boolean) -> Unit,
     onDelete: ((Recurring) -> Unit)?,
     onDismiss: () -> Unit,
@@ -229,6 +230,7 @@ fun RecurringDialog(
     var day by remember { mutableStateOf(initial.dayOfMonth.toString()) }
     var kind by remember { mutableStateOf(initial.kind) }
     var category by remember { mutableStateOf(initial.categoryId) }
+    var account by remember { mutableStateOf(initial.accountId ?: accounts.firstOrNull()?.id) }
     var active by remember { mutableStateOf(initial.active) }
     val parsed = Money.parseAmount(amount)
     val dom = day.toIntOrNull()?.takeIf { it in 1..31 }
@@ -265,6 +267,13 @@ fun RecurringDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }
+                if (kind == MoneyKind.Investment && accounts.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        accounts.forEach { a ->
+                            FilterChip(account == a.id, { account = a.id }, { Text("${a.icon} ${a.name}") }, Modifier.heightIn(min = 48.dp))
+                        }
+                    }
+                }
                 if (kind != MoneyKind.Income) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         categories.filter { !it.archived }.forEach { c ->
@@ -298,6 +307,7 @@ fun RecurringDialog(
                         initial.copy(
                             name = name.trim(), amount = parsed ?: 0.0, dayOfMonth = dom ?: 1, kind = kind,
                             categoryId = if (kind == MoneyKind.Income) null else category, active = active,
+                            accountId = if (kind == MoneyKind.Investment) account else null,
                         ),
                         payNow && canPay && active,
                     )
@@ -313,61 +323,5 @@ fun RecurringDialog(
                 TextButton(onClick = onDismiss) { Text("Cancelar") }
             }
         },
-    )
-}
-
-/** Patrimônio investido: último valor, variação e a linha dos últimos meses. */
-@Composable
-fun WealthCard(wealth: List<WealthSnapshot>, today: Long, onUpdate: () -> Unit) {
-    val colors = DesempenhoTheme.colors
-    val last = wealth.lastOrNull()
-    val prev = wealth.dropLast(1).lastOrNull()
-    AppCard(modifier = Modifier.clickable(onClick = onUpdate)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Patrimônio investido", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                Text(last?.let { fmtMoney(it.value) } ?: "—", style = MaterialTheme.typography.headlineSmall)
-                val sub = when {
-                    last == null -> "Toque para informar o valor de hoje."
-                    prev != null -> {
-                        val d = last.value - prev.value
-                        (if (d >= 0) "↑ " else "↓ ") + fmtMoney(kotlin.math.abs(d)) + " desde " + shortDate(prev.day)
-                    }
-                    else -> "em ${shortDate(last.day)}"
-                }
-                val stale = last != null && today - last.day > 31
-                Text(
-                    if (stale) "Atualizado em ${shortDate(last!!.day)} · toque para atualizar" else sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        stale -> colors.warn
-                        prev != null && last != null && last.value < prev.value -> colors.worse
-                        prev != null -> colors.better
-                        else -> colors.textSecondary
-                    },
-                )
-            }
-            if (wealth.size >= 2) {
-                Sparkline(wealth.takeLast(12).map { it.value }, MaterialTheme.colorScheme.primary, Modifier.width(96.dp).height(40.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun WealthDialog(current: Double?, onSave: (Double) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(current?.let { fmt(it, 2) } ?: "") }
-    val parsed = Money.parseAmount(text)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Patrimônio de hoje") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Some o saldo de todos os investimentos. Uma vez por mês basta.", style = MaterialTheme.typography.bodySmall)
-                NumberField(text, { text = it }, "Valor total (R$)", text.isNotBlank() && parsed == null)
-            }
-        },
-        confirmButton = { TextButton(onClick = { parsed?.let(onSave) }, enabled = parsed != null) { Text("Salvar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

@@ -23,6 +23,9 @@ import com.hiago.desempenho.data.Forja
 import com.hiago.desempenho.data.ForjaReader
 import com.hiago.desempenho.data.Recurring
 import com.hiago.desempenho.data.WealthSnapshot
+import com.hiago.desempenho.data.MoneyAccount
+import com.hiago.desempenho.data.AccountBalance
+import com.hiago.desempenho.data.Invest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,7 +55,20 @@ data class AppState(
     val money: List<MoneyEntry> = emptyList(),
     val recurring: List<Recurring> = emptyList(),
     val wealth: List<WealthSnapshot> = emptyList(),
+    /** Caixinhas não arquivadas, na ordem. */
+    val accounts: List<MoneyAccount> = emptyList(),
+    val balances: List<AccountBalance> = emptyList(),
 ) {
+    fun account(id: Long?): MoneyAccount? = id?.let { a -> accounts.firstOrNull { it.id == a } }
+
+    /** Situação de cada caixinha hoje. */
+    val investStatus: List<Invest.Status> by lazy { accounts.map { Invest.status(it, money, balances, today) } }
+
+    /** Patrimônio no fim de cada mês (últimos 12). */
+    val wealthHistory: List<Pair<java.time.YearMonth, Double>> by lazy {
+        Invest.history(accounts, money, balances, wealth, today)
+    }
+
     fun moneyCategory(id: Long?): MoneyCategory? = id?.let { c -> moneyCategories.firstOrNull { it.id == c } }
 
     /** O estado com as métricas automáticas do Dinheiro (gasto do dia, dentro do orçamento), para Áreas e Insights. */
@@ -89,9 +105,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Conteúdo do modo exemplo (null = dados reais). */
     private val demo = MutableStateFlow<Backup.Content?>(null)
 
-    private val moneyFlow = combine(dao.moneyCategories(), dao.moneyEntries(), dao.recurring(), dao.wealth()) { c, m, r, w ->
-        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), moneyCategories = c, money = m, recurring = r, wealth = w)
-    }
+    private val moneyFlow = combine(
+        combine(dao.moneyCategories(), dao.moneyEntries(), dao.recurring(), dao.wealth()) { c, m, r, w ->
+            Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), moneyCategories = c, money = m, recurring = r, wealth = w)
+        },
+        dao.accounts(),
+        dao.balances(),
+    ) { c, a, b -> c.copy(accounts = a, balances = b) }
 
     private val real = combine(
         combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
@@ -99,7 +119,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         },
         moneyFlow,
     ) { (t, c), m ->
-        build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth), demo = false)
+        build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth,
+            accounts = m.accounts, balances = m.balances), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -119,6 +140,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         money = c.money.sortedWith(compareByDescending<MoneyEntry> { it.day }.thenByDescending { it.id }),
         recurring = c.recurring,
         wealth = c.wealth.sortedBy { it.day },
+        accounts = c.accounts.filter { !it.archived }.sortedWith(compareBy({ it.position }, { it.id })),
+        balances = c.balances,
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -344,6 +367,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (demo.value != null) return
         viewModelScope.launch {
             if (dao.moneyCategoryCount() == 0) dao.insertMoneyCategories(Money.defaultCategories)
+            if (!prefs.accountsSeeded) {
+                if (dao.accountCount() == 0) Invest.defaults.forEach { dao.insertAccountOne(it) }
+                prefs.setAccountsSeeded()
+            }
         }
         applyDueRecurring()
     }
@@ -361,6 +388,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _message.value = when {
                 installments > 1 -> "Lançado em $installments parcelas."
                 entry.kind == MoneyKind.Income -> "Entrada lançada."
+                entry.kind == MoneyKind.Withdrawal -> "Resgate lançado."
                 else -> "${entry.kind.label} lançado."
             }
         }
@@ -441,14 +469,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteRecurring(r.id) }
     }
 
-    fun saveWealth(value: Double) {
+    /** Salva a caixinha; com [balance], grava também o saldo de hoje. */
+    fun saveAccount(account: MoneyAccount, balance: Double? = null) {
         if (locked()) return
-        viewModelScope.launch { dao.upsertWealth(WealthSnapshot(today.value, value)) }
+        viewModelScope.launch {
+            val clean = account.copy(name = account.name.trim(), icon = account.icon.trim().ifEmpty { "🏦" })
+            if (clean.name.isEmpty()) return@launch
+            db.withTransaction {
+                val id = if (clean.id == 0L) dao.insertAccountOne(clean.copy(position = dao.nextAccountPosition()))
+                else clean.id.also { dao.upsertAccount(clean) }
+                if (balance != null) dao.upsertBalance(AccountBalance(id, today.value, balance))
+            }
+            if (balance != null) _message.value = "Saldo de ${clean.name} atualizado."
+        }
     }
 
-    fun deleteWealth(day: Long) {
+    /** Apaga a caixinha e os saldos dela; os aportes e resgates ficam, sem caixinha. */
+    fun deleteAccount(account: MoneyAccount) {
         if (locked()) return
-        viewModelScope.launch { dao.deleteWealth(day) }
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.detachEntries(account.id)
+                dao.detachRecurring(account.id)
+                dao.deleteBalancesOf(account.id)
+                dao.deleteAccount(account.id)
+            }
+        }
     }
 
     fun saveMoneyCategory(category: MoneyCategory) {
@@ -478,6 +524,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     money = dao.allMoneyEntriesOnce(),
                     recurring = dao.allRecurringOnce(),
                     wealth = dao.allWealthOnce(),
+                    accounts = dao.allAccountsOnce(),
+                    balances = dao.allBalancesOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -539,10 +587,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.deleteAllMoneyCategories()
                         dao.deleteAllRecurring()
                         dao.deleteAllWealth()
+                        dao.deleteAllAccounts()
+                        dao.deleteAllBalances()
                         dao.insertMoneyCategories(c.moneyCategories)
                         dao.insertMoneyEntries(c.money)
                         dao.insertRecurring(c.recurring)
                         dao.insertWealth(c.wealth)
+                        if (c.accounts.isEmpty()) Invest.defaults.forEach { dao.insertAccountOne(it) } else dao.insertAccounts(c.accounts)
+                        dao.insertBalances(c.balances)
+                        prefs.setAccountsSeeded()
                     }
                 }
                 prefs.setOnboarded()

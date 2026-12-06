@@ -61,3 +61,31 @@ object Schema4 {
 
     val statements: List<String> = Schema3.statements + money
 }
+
+/**
+ * SQL da versão 5: caixinhas de investimento. A migração 4 → 5 cria money_accounts e
+ * money_balances e acrescenta `accountId` em money_entries e money_recurring.
+ * O teste `SchemaTest` confere contra app/schemas/.../5.json.
+ */
+object Schema5 {
+    val accounts: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `money_accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`name` TEXT NOT NULL, `icon` TEXT NOT NULL, `targetMonths` INTEGER, `position` INTEGER NOT NULL, " +
+            "`archived` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `money_balances` (`accountId` INTEGER NOT NULL, `day` INTEGER NOT NULL, " +
+            "`value` REAL NOT NULL, PRIMARY KEY(`accountId`, `day`))",
+    )
+
+    val alter: List<String> = listOf(
+        "ALTER TABLE `money_entries` ADD COLUMN `accountId` INTEGER",
+        "ALTER TABLE `money_recurring` ADD COLUMN `accountId` INTEGER",
+    )
+
+    val statements: List<String> = Schema4.statements.map {
+        when {
+            it.contains("TABLE IF NOT EXISTS `money_entries`") -> it.removeSuffix(")") + ", `accountId` INTEGER)"
+            it.contains("TABLE IF NOT EXISTS `money_recurring`") -> it.removeSuffix(")") + ", `accountId` INTEGER)"
+            else -> it
+        }
+    } + accounts
+}

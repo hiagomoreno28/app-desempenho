@@ -37,6 +37,10 @@ class Prefs(context: Context) {
         _onboarded.value = true
     }
 
+    /** As caixinhas padrão já foram criadas uma vez (não recria se a pessoa apagar todas). */
+    val accountsSeeded: Boolean get() = sp.getBoolean("caixinhas_ok", false)
+    fun setAccountsSeeded() { sp.edit().putBoolean("caixinhas_ok", true).apply() }
+
     /** Dia (epochDay) do último backup salvo; null = nunca. */
     private val _lastBackup = MutableStateFlow(sp.getLong("ultimo_backup", -1L).takeIf { it >= 0 })
     val lastBackup: StateFlow<Long?> = _lastBackup.asStateFlow()

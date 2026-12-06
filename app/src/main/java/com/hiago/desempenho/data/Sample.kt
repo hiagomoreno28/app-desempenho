@@ -96,21 +96,37 @@ object Sample {
                 if (d <= today) money += MoneyEntry(day = d, amount = re.amount, categoryId = re.categoryId, description = re.name, recurringId = re.id)
             }
             val d6 = Money.dayIn(m, 6)
-            if (d6 <= today) money += MoneyEntry(day = d6, kind = MoneyKind.Investment, amount = 500.0, categoryId = 9, description = "Aporte do mês")
+            if (d6 <= today) {
+                money += MoneyEntry(day = d6, kind = MoneyKind.Investment, amount = 300.0, categoryId = 9, description = "Reserva", accountId = 1)
+                money += MoneyEntry(day = d6, kind = MoneyKind.Investment, amount = 200.0, categoryId = 9, description = "Ações", accountId = 2)
+            }
             m = m.plusMonths(1)
         }
         money += Money.splitInstallments(
             MoneyEntry(day = start + 12, amount = 0.0, categoryId = 6, description = "Fone de ouvido", payment = "Crédito"), 360.0, 3, group = 1,
         ).filter { it.day <= today }
         val lastCode = Money.code(Money.month(today))
-        val wealth = (0..5).map { k ->
-            WealthSnapshot(Money.last(Money.month(today).minusMonths(k.toLong() + 1)), 8000.0 + (5 - k) * 520.0 + r.nextInt(150))
+        val accounts = Invest.defaults.mapIndexed { i, a -> a.copy(id = (i + 1).toLong()) }
+        val before = Money.last(Money.month(today).minusMonths(2))
+        val prevEnd = Money.last(Money.month(today).minusMonths(1))
+        if (today - 3 >= start) {
+            money += MoneyEntry(day = today - 3, kind = MoneyKind.Withdrawal, amount = 250.0, categoryId = 9, description = "Conserto do carro", accountId = 1)
+        }
+        val balances = listOf(
+            AccountBalance(1, before, 6000.0),
+            AccountBalance(2, before, 3500.0),
+            AccountBalance(2, prevEnd, 3820.0),
+        )
+        val wealth = (2..7).map { k ->
+            WealthSnapshot(Money.last(Money.month(today).minusMonths(k.toLong() + 1)), 8000.0 + (7 - k) * 380.0 + r.nextInt(150))
         }
         return c.copy(
             moneyCategories = cats,
             money = money.mapIndexed { i, e -> e.copy(id = (i + 1).toLong()) },
             recurring = rec.map { re -> re.copy(lastMonth = if (today >= Money.dayIn(Money.month(today), re.dayOfMonth)) lastCode else lastCode - 1) },
             wealth = wealth,
+            accounts = accounts,
+            balances = balances,
         )
     }
 }
