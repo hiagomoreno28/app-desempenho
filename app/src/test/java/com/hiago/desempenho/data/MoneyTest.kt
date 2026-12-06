@@ -142,4 +142,20 @@ class MoneyTest {
         // lançamento de outro mês não conta
         assertEquals(Money.RecurringState.Skipped, Money.recurringState(updated, listOf(entry.copy(day = d(2026, 11, 10))), d(2026, 12, 20)))
     }
+
+    @Test fun rendaEsperadaViraBaseDasMetas() {
+        val e = listOf(
+            MoneyEntry(day = d(2026, 12, 1), amount = 300.0, categoryId = 1),
+            MoneyEntry(day = d(2026, 12, 2), amount = 200.0, categoryId = 6, installmentGroup = 1, installment = 1, installments = 2),
+        )
+        val s = Money.summary(e, cats, dez, d(2026, 12, 4))
+        assertNull(s.incomeBase(null))
+        assertEquals(4000.0, s.incomeBase(4000.0)!!, 0.001)
+        assertEquals(3500.0, s.saved(4000.0)!!, 0.001)
+        assertEquals(0.875, s.savedShareOf(4000.0)!!, 0.0001)
+        assertEquals(0.05, s.installmentShareOf(4000.0)!!, 0.0001)
+        // renda lançada no mês vale mais que a esperada
+        val s2 = Money.summary(e + MoneyEntry(day = d(2026, 12, 5), kind = MoneyKind.Income, amount = 5000.0), cats, dez, d(2026, 12, 6))
+        assertEquals(5000.0, s2.incomeBase(4000.0)!!, 0.001)
+    }
 }

@@ -106,6 +106,7 @@ fun MoneyScreen(
     var sheet by remember { mutableStateOf<MoneyEntry?>(null) }
     var editCategory by remember { mutableStateOf<MoneyCategory?>(null) }
     var editGoals by remember { mutableStateOf(false) }
+    var editIncome by remember { mutableStateOf(false) }
     var editRecurring by remember { mutableStateOf<Recurring?>(null) }
     var editAccount by remember { mutableStateOf<MoneyAccount?>(null) }
     val monthlyExpenses = remember(state.money, state.today) { Invest.monthlyExpenses(state.money, state.today) }
@@ -134,6 +135,13 @@ fun MoneyScreen(
             }
 
             BudgetCard(summary, isCurrent = month == todayMonth, onSetBudget = { editCategory = state.moneyCategories.firstOrNull() })
+
+            IncomeCard(
+                summary,
+                goals.income,
+                onEdit = { editIncome = true },
+                onAdd = { sheet = MoneyEntry(day = state.today, amount = 0.0, kind = MoneyKind.Income) },
+            )
 
             SectionHeader("Metas do mês")
             GoalsRow(summary, goals) { editGoals = true }
@@ -200,6 +208,9 @@ fun MoneyScreen(
         )
     }
 
+    if (editIncome) {
+        IncomeDialog(goals, onSave = { prefs.setMoneyGoals(it); editIncome = false }, onDismiss = { editIncome = false })
+    }
     if (editGoals) {
         GoalsDialog(goals, onSave = { prefs.setMoneyGoals(it); editGoals = false }, onDismiss = { editGoals = false })
     }

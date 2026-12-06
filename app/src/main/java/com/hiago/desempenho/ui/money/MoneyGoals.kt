@@ -52,45 +52,113 @@ import com.hiago.desempenho.ui.components.fmtMoney
 import com.hiago.desempenho.ui.components.shortDate
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 
-/** Os três blocos das metas do mês: poupado, aporte e parcelados. Tocar abre a edição das metas. */
+/**
+ * Os três blocos das metas do mês: poupado, aporte e parcelados, em % e em reais.
+ * A base é a renda lançada no mês ou, sem lançamento, a renda esperada. Tocar abre as metas.
+ */
 @Composable
 fun GoalsRow(s: Money.MonthSummary, goals: Prefs.MoneyGoals, onEdit: () -> Unit) {
+    val base = s.incomeBase(goals.income)
+    val savedShare = s.savedShareOf(goals.income)
+    val instShare = s.installmentShareOf(goals.income)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         GoalTile(
             label = "Poupado",
-            value = s.savedShare?.let { "${fmt(it * 100, 0)}%" } ?: "—",
-            support = goals.save?.let { "meta ${fmt(it * 100, 0)}%" } ?: "sem meta",
-            ok = s.savedShare?.let { v -> goals.save?.let { v >= it } },
-            hint = if (s.income <= 0) "lance a renda" else null,
+            value = savedShare?.let { "${fmt(it * 100, 0)}%" } ?: "—",
+            support = when {
+                base == null -> "informe a renda"
+                goals.save != null -> "${fmtShort(s.saved(goals.income)!!)} de ${fmtShort(goals.save * base)} (${fmt(goals.save * 100, 0)}%)"
+                else -> "${fmtShort(s.saved(goals.income)!!)} · sem meta"
+            },
+            ok = savedShare?.let { v -> goals.save?.let { v >= it } },
             onClick = onEdit,
             modifier = Modifier.weight(1f),
         )
         GoalTile(
             label = "Aporte",
             value = fmtShort(s.invested),
-            support = goals.invest?.let { "meta ${fmtShort(it)}" } ?: "sem meta",
+            support = goals.invest?.let { "meta ${fmtShort(it)}" + (base?.let { b -> " (${fmt(it / b * 100, 0)}%)" } ?: "") } ?: "sem meta",
             ok = goals.invest?.let { s.invested >= it },
-            hint = null,
             onClick = onEdit,
             modifier = Modifier.weight(1f),
         )
         GoalTile(
             label = "Parcelados",
-            value = s.installmentShare?.let { "${fmt(it * 100, 0)}%" } ?: fmtShort(s.installments),
-            support = goals.installments?.let { "limite ${fmt(it * 100, 0)}%" } ?: "sem limite",
-            ok = s.installmentShare?.let { v -> goals.installments?.let { v <= it } },
-            hint = null,
+            value = instShare?.let { "${fmt(it * 100, 0)}%" } ?: fmtShort(s.installments),
+            support = when {
+                goals.installments != null && base != null ->
+                    "${fmtShort(s.installments)} de ${fmtShort(goals.installments * base)} (${fmt(goals.installments * 100, 0)}%)"
+                goals.installments != null -> "limite ${fmt(goals.installments * 100, 0)}% · informe a renda"
+                instShare != null -> "${fmtShort(s.installments)} · sem limite"
+                else -> "sem limite"
+            },
+            ok = instShare?.let { v -> goals.installments?.let { v <= it } },
             onClick = onEdit,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
+/**
+ * Renda do mês: o que já entrou (lançamentos de Entrada) e a renda esperada.
+ * Tocar abre a edição da renda esperada; "+ Entrada" lança o que entrou.
+ */
+@Composable
+fun IncomeCard(s: Money.MonthSummary, expected: Double?, onEdit: () -> Unit, onAdd: () -> Unit) {
+    val colors = DesempenhoTheme.colors
+    AppCard(modifier = Modifier.clickable(onClick = onEdit)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Renda do mês", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                Text(
+                    if (s.income > 0) fmtMoney(s.income) else expected?.let { fmtMoney(it) } ?: "—",
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(
+                    when {
+                        s.income > 0 && expected != null -> "entrou · esperada ${fmtMoney(expected)}"
+                        s.income > 0 -> "entrou neste mês · toque para pôr a renda esperada"
+                        expected != null -> "esperada · nada lançado ainda"
+                        else -> "Toque para informar sua renda mensal."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+            TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("+ Entrada") }
+        }
+    }
+}
+
+@Composable
+fun IncomeDialog(goals: Prefs.MoneyGoals, onSave: (Prefs.MoneyGoals) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(goals.income?.let { fmt(it, 2) } ?: "") }
+    val parsed = Money.parseAmount(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Renda mensal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(text, { text = it }, "Renda esperada por mês (R$)", text.isNotBlank() && parsed == null)
+                Text(
+                    "É a base das metas em reais enquanto a renda do mês não é lançada. " +
+                        "Quando o dinheiro entrar, lance com + Entrada. Salário fixo? Cadastre em Contas fixas como Entrada e ele entra sozinho todo mês.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(goals.copy(income = parsed)) }, enabled = text.isBlank() || parsed != null) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
 /** "R$ 1,2 mil" para caber nos blocos. */
 fun fmtShort(v: Double): String = if (v >= 10_000) "R$ ${fmt(v / 1000, 1)} mil" else "R$ ${fmt(v, 0)}"
 
 @Composable
-private fun GoalTile(label: String, value: String, support: String, ok: Boolean?, hint: String?, onClick: () -> Unit, modifier: Modifier) {
+private fun GoalTile(label: String, value: String, support: String, ok: Boolean?, onClick: () -> Unit, modifier: Modifier) {
     val colors = DesempenhoTheme.colors
     Surface(
         modifier.heightIn(min = 96.dp).clickable(onClick = onClick),
@@ -111,7 +179,7 @@ private fun GoalTile(label: String, value: String, support: String, ok: Boolean?
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(hint ?: support, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1)
+            Text(support, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 3)
         }
     }
 }
@@ -128,7 +196,11 @@ fun GoalsDialog(goals: Prefs.MoneyGoals, onSave: (Prefs.MoneyGoals) -> Unit, onD
         title = { Text("Metas do mês") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Deixe em branco para não usar.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Deixe em branco para não usar. As metas em % usam a renda do mês" +
+                        (goals.income?.let { " (esperada: ${fmtMoney(it)})" } ?: "; informe a renda no card Renda do mês") + ".",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 NumberField(save, { save = it }, "Poupar (% da renda)", save.isNotBlank() && pct(save) == null)
                 NumberField(invest, { invest = it }, "Aporte do mês (R$)", invest.isNotBlank() && Money.parseAmount(invest) == null)
                 NumberField(inst, { inst = it }, "Parcelados até (% da renda)", inst.isNotBlank() && pct(inst) == null)
@@ -136,7 +208,7 @@ fun GoalsDialog(goals: Prefs.MoneyGoals, onSave: (Prefs.MoneyGoals) -> Unit, onD
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(Prefs.MoneyGoals(pct(save), Money.parseAmount(invest), pct(inst))) },
+                onClick = { onSave(goals.copy(save = pct(save), invest = Money.parseAmount(invest), installments = pct(inst))) },
                 enabled = ok,
             ) { Text("Salvar") }
         },
