@@ -51,16 +51,22 @@ class Prefs(context: Context) {
     }
 
     /** Metas do mês no Dinheiro: fração da renda a poupar, valor de aporte e limite de parcelados sobre a renda. */
-    data class MoneyGoals(val save: Double? = null, val invest: Double? = null, val installments: Double? = null)
+    data class MoneyGoals(
+        val save: Double? = null,
+        val invest: Double? = null,
+        val installments: Double? = null,
+        /** Renda mensal esperada (R$): base das metas enquanto a renda do mês não foi lançada. */
+        val income: Double? = null,
+    )
 
     private fun optD(key: String): Double? = if (sp.contains(key)) sp.getFloat(key, 0f).toDouble() else null
 
-    private val _moneyGoals = MutableStateFlow(MoneyGoals(optD("meta_poupar"), optD("meta_aporte"), optD("meta_parcelados")))
+    private val _moneyGoals = MutableStateFlow(MoneyGoals(optD("meta_poupar"), optD("meta_aporte"), optD("meta_parcelados"), optD("renda_mensal")))
     val moneyGoals: StateFlow<MoneyGoals> = _moneyGoals.asStateFlow()
 
     fun setMoneyGoals(g: MoneyGoals) {
         sp.edit().apply {
-            listOf("meta_poupar" to g.save, "meta_aporte" to g.invest, "meta_parcelados" to g.installments).forEach { (k, v) ->
+            listOf("meta_poupar" to g.save, "meta_aporte" to g.invest, "meta_parcelados" to g.installments, "renda_mensal" to g.income).forEach { (k, v) ->
                 if (v == null) remove(k) else putFloat(k, v.toFloat())
             }
         }.apply()

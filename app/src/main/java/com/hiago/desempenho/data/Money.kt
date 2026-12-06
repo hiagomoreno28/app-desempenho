@@ -79,6 +79,14 @@ object Money {
         val savedShare: Double? get() = if (income > 0) (income - expenses) / income else null
         /** Parcelas do mês sobre a renda. */
         val installmentShare: Double? get() = if (income > 0) installments / income else null
+
+        /** Renda usada nas metas: a lançada no mês ou, se nada foi lançado, a esperada. */
+        fun incomeBase(expected: Double?): Double? = if (income > 0) income else expected?.takeIf { it > 0 }
+
+        /** Quanto sobrou da renda (renda − gastos), com a renda de [incomeBase]. */
+        fun saved(expected: Double?): Double? = incomeBase(expected)?.let { it - expenses }
+        fun savedShareOf(expected: Double?): Double? = incomeBase(expected)?.let { (it - expenses) / it }
+        fun installmentShareOf(expected: Double?): Double? = incomeBase(expected)?.let { installments / it }
     }
 
     fun summary(entries: List<MoneyEntry>, categories: List<MoneyCategory>, m: YearMonth, today: Long): MonthSummary {
