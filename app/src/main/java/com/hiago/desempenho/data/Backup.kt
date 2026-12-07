@@ -15,7 +15,8 @@ import java.time.LocalDate
  *   "entries": [ { "item": 1, "day": "2026-12-01", "value": 45, "skipped": false, "note": null } ],
  *   "dayNotes": [ { "day": "2026-12-01", "energy": "", "drain": "", "tomorrow": "", "free": "" } ],
  *   "money": { "categories": [...], "entries": [...], "recurring": [...], "wealth": [...],
- *              "accounts": [...], "balances": [ { "account": 1, "day": "2026-12-01", "value": 1000 } ] } }
+ *              "accounts": [...], "balances": [ { "account": 1, "day": "2026-12-01", "value": 1000 } ] },
+ *   "stoic": { "reviews": [...], "favorites": [ { "quote": 11, "day": "2026-12-07" } ], "control": [...], "weekly": [...] } }
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
@@ -36,7 +37,12 @@ object Backup {
         val wealth: List<WealthSnapshot> = emptyList(),
         val accounts: List<MoneyAccount> = emptyList(),
         val balances: List<AccountBalance> = emptyList(),
+        val reviews: List<Review> = emptyList(),
+        val favorites: List<FavoriteQuote> = emptyList(),
+        val control: List<ControlNote> = emptyList(),
+        val weekly: List<WeeklyReview> = emptyList(),
     ) {
+        val hasStoic: Boolean get() = reviews.isNotEmpty() || favorites.isNotEmpty() || control.isNotEmpty() || weekly.isNotEmpty()
         val days: Int get() = entries.map { it.day }.distinct().size
         val firstDay: Long? get() = entries.minOfOrNull { it.day }
         val lastDay: Long? get() = entries.maxOfOrNull { it.day }
@@ -141,6 +147,29 @@ object Backup {
                 JSONObject().put("account", b.accountId).put("day", LocalDate.ofEpochDay(b.day).toString()).put("value", b.value),
             )
         }
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        val reviews = JSONArray()
+        content.reviews.sortedWith(compareBy({ it.day }, { it.kind })).forEach { r ->
+            reviews.put(
+                JSONObject().put("day", day(r.day)).put("kind", r.kind.name)
+                    .put("intention", r.intention).put("obstacle", r.obstacle).put("response", r.response)
+                    .put("good", r.good).put("bad", r.bad).put("missed", r.missed)
+                    .put("outcome", r.outcome?.name ?: JSONObject.NULL).put("savedAt", r.savedAt),
+            )
+        }
+        val favs = JSONArray()
+        content.favorites.forEach { f -> favs.put(JSONObject().put("quote", f.quoteId).put("day", day(f.savedDay))) }
+        val control = JSONArray()
+        content.control.sortedBy { it.day }.forEach { c ->
+            control.put(JSONObject().put("day", day(c.day)).put("text", c.text).put("mine", c.mine).put("notMine", c.notMine))
+        }
+        val weekly = JSONArray()
+        content.weekly.sortedBy { it.weekStart }.forEach { w ->
+            weekly.put(
+                JSONObject().put("weekStart", day(w.weekStart)).put("win", w.win).put("fail", w.fail).put("rule", w.rule)
+                    .put("score", w.score ?: JSONObject.NULL),
+            )
+        }
         return JSONObject()
             .put("app", "desempenho")
             .put("version", VERSION)
@@ -152,6 +181,7 @@ object Backup {
             .put("money", JSONObject().put("categories", cats).put("entries", money).put("recurring", rec).put("wealth", wealth)
                     .put("accounts", accounts).put("balances", balances),
             )
+            .put("stoic", JSONObject().put("reviews", reviews).put("favorites", favs).put("control", control).put("weekly", weekly))
             .toString(2)
     }
 
@@ -370,10 +400,48 @@ object Backup {
             val o = wArr.getJSONObject(i)
             wealth += WealthSnapshot(parseDay(o.optString("day")), o.optDouble("value", 0.0))
         }
+        val st = root.optJSONObject("stoic") ?: JSONObject()
+        fun arr(k: String) = st.optJSONArray(k) ?: JSONArray()
+        val reviews = mutableListOf<Review>()
+        val rArr = arr("reviews")
+        for (i in 0 until rArr.length()) {
+            val o = rArr.getJSONObject(i)
+            reviews += Review(
+                day = parseDay(o.optString("day")),
+                kind = enumOr(o.optString("kind"), ReviewKind.Evening),
+                intention = o.optString("intention"), obstacle = o.optString("obstacle"), response = o.optString("response"),
+                good = o.optString("good"), bad = o.optString("bad"), missed = o.optString("missed"),
+                outcome = if (o.isNull("outcome")) null else ObstacleOutcome.entries.firstOrNull { it.name == o.optString("outcome") },
+                savedAt = o.optLong("savedAt", 0),
+            )
+        }
+        val favorites = mutableListOf<FavoriteQuote>()
+        val fArr = arr("favorites")
+        for (i in 0 until fArr.length()) {
+            val o = fArr.getJSONObject(i)
+            favorites += FavoriteQuote(o.optInt("quote"), parseDay(o.optString("day")))
+        }
+        val control = mutableListOf<ControlNote>()
+        val cArr = arr("control")
+        for (i in 0 until cArr.length()) {
+            val o = cArr.getJSONObject(i)
+            control += ControlNote(id = (i + 1).toLong(), day = parseDay(o.optString("day")), text = o.optString("text"), mine = o.optString("mine"), notMine = o.optString("notMine"))
+        }
+        val weekly = mutableListOf<WeeklyReview>()
+        val wkArr = arr("weekly")
+        for (i in 0 until wkArr.length()) {
+            val o = wkArr.getJSONObject(i)
+            weekly += WeeklyReview(
+                parseDay(o.optString("weekStart")), o.optString("win"), o.optString("fail"), o.optString("rule"),
+                if (o.isNull("score") || !o.has("score")) null else o.optInt("score"),
+            )
+        }
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
             accounts = accounts, balances = balances.distinctBy { it.accountId to it.day },
+            reviews = reviews.distinctBy { it.day to it.kind }, favorites = favorites.distinctBy { it.quoteId },
+            control = control, weekly = weekly.distinctBy { it.weekStart },
         )
     }
 

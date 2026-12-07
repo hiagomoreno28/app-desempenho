@@ -1,0 +1,49 @@
+package com.hiago.desempenho.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class StoicTest {
+    private fun d(y: Int, m: Int, day: Int) = LocalDate.of(y, m, day).toEpochDay()
+
+    @Test fun frasesTemIdsUnicosETodasAsVirtudes() {
+        assertEquals(Stoic.quotes.size, Stoic.quotes.map { it.id }.toSet().size)
+        Stoic.Virtue.entries.forEach { v -> assertTrue(v.label, Stoic.quotes.count { it.virtue == v } >= 7) }
+        assertTrue(Stoic.quotes.all { it.text.isNotBlank() && it.source.isNotBlank() })
+    }
+
+    @Test fun virtudeMudaPorSemanaEFraseMudaPorDia() {
+        val seg = d(2026, 12, 7)
+        // a semana inteira tem a mesma virtude
+        assertTrue((0..6).all { Stoic.virtueOf(seg + it) == Stoic.virtueOf(seg) })
+        // as quatro aparecem em quatro semanas seguidas
+        assertEquals(4, (0..3).map { Stoic.virtueOf(seg + 7L * it) }.toSet().size)
+        // a frase do dia é da virtude da semana, estável, e muda de um dia para o outro
+        val q = Stoic.quoteOf(seg)
+        assertEquals(Stoic.virtueOf(seg), q.virtue)
+        assertEquals(q, Stoic.quoteOf(seg))
+        assertTrue(Stoic.quoteOf(seg + 1) != q)
+        assertEquals(seg, Stoic.weekStart(d(2026, 12, 13)))
+    }
+
+    @Test fun backupLevaOEstoico() {
+        val c = Backup.Content(
+            emptyList(), emptyList(), emptyList(), emptyList(),
+            reviews = listOf(
+                Review(d(2026, 12, 7), ReviewKind.Morning, intention = "Estudar", obstacle = "Celular", response = "Gaveta"),
+                Review(d(2026, 12, 7), ReviewKind.Evening, good = "Estudei", outcome = ObstacleOutcome.Partly, savedAt = 99),
+            ),
+            favorites = listOf(FavoriteQuote(11, d(2026, 12, 7))),
+            control = listOf(ControlNote(5, d(2026, 12, 6), "Prazo", "Avisar", "Decisão do chefe")),
+            weekly = listOf(WeeklyReview(d(2026, 11, 30), "Treinei 4x", "Celular", "Gaveta", 78)),
+        )
+        val back = Backup.fromJson(Backup.toJson(c, LocalDate.of(2026, 12, 7)))
+        assertEquals(c.reviews, back.reviews)
+        assertEquals(c.favorites, back.favorites)
+        assertEquals("Decisão do chefe", back.control.single().notMine)
+        assertEquals(c.weekly, back.weekly)
+        assertTrue(back.hasStoic)
+    }
+}

@@ -255,4 +255,75 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBalances(list: List<AccountBalance>)
+
+    // ---------- estoico ----------
+
+    @Query("SELECT * FROM stoic_reviews ORDER BY day DESC, kind")
+    fun reviews(): Flow<List<Review>>
+
+    @Upsert
+    suspend fun upsertReview(r: Review)
+
+    @Query("DELETE FROM stoic_reviews WHERE day = :day AND kind = :kind")
+    suspend fun deleteReview(day: Long, kind: ReviewKind)
+
+    @Query("SELECT * FROM stoic_favorites ORDER BY savedDay DESC")
+    fun favorites(): Flow<List<FavoriteQuote>>
+
+    @Upsert
+    suspend fun upsertFavorite(f: FavoriteQuote)
+
+    @Query("DELETE FROM stoic_favorites WHERE quoteId = :id")
+    suspend fun deleteFavorite(id: Int)
+
+    @Query("SELECT * FROM stoic_control ORDER BY day DESC, id DESC")
+    fun controlNotes(): Flow<List<ControlNote>>
+
+    @Upsert
+    suspend fun upsertControl(c: ControlNote)
+
+    @Query("DELETE FROM stoic_control WHERE id = :id")
+    suspend fun deleteControl(id: Long)
+
+    @Query("SELECT * FROM stoic_weekly ORDER BY weekStart DESC")
+    fun weeklyReviews(): Flow<List<WeeklyReview>>
+
+    @Upsert
+    suspend fun upsertWeekly(w: WeeklyReview)
+
+    @Query("SELECT * FROM stoic_reviews")
+    suspend fun allReviewsOnce(): List<Review>
+
+    @Query("SELECT * FROM stoic_favorites")
+    suspend fun allFavoritesOnce(): List<FavoriteQuote>
+
+    @Query("SELECT * FROM stoic_control")
+    suspend fun allControlOnce(): List<ControlNote>
+
+    @Query("SELECT * FROM stoic_weekly")
+    suspend fun allWeeklyOnce(): List<WeeklyReview>
+
+    @Query("DELETE FROM stoic_reviews")
+    suspend fun deleteAllReviews()
+
+    @Query("DELETE FROM stoic_favorites")
+    suspend fun deleteAllFavorites()
+
+    @Query("DELETE FROM stoic_control")
+    suspend fun deleteAllControl()
+
+    @Query("DELETE FROM stoic_weekly")
+    suspend fun deleteAllWeekly()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReviews(list: List<Review>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavorites(list: List<FavoriteQuote>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertControl(list: List<ControlNote>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWeekly(list: List<WeeklyReview>)
 }

@@ -89,3 +89,24 @@ object Schema5 {
         }
     } + accounts
 }
+
+/**
+ * SQL da versão 6: tabelas estoicas (revisões, frases favoritas, dicotomia do controle e
+ * revisão de domingo). A migração 5 → 6 só cria as tabelas. `SchemaTest` confere contra 6.json.
+ */
+object Schema6 {
+    val stoic: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `stoic_reviews` (`day` INTEGER NOT NULL, `kind` TEXT NOT NULL, " +
+            "`intention` TEXT NOT NULL, `obstacle` TEXT NOT NULL, `response` TEXT NOT NULL, `good` TEXT NOT NULL, " +
+            "`bad` TEXT NOT NULL, `missed` TEXT NOT NULL, `outcome` TEXT, `savedAt` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`day`, `kind`))",
+        "CREATE TABLE IF NOT EXISTS `stoic_favorites` (`quoteId` INTEGER NOT NULL, `savedDay` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`quoteId`))",
+        "CREATE TABLE IF NOT EXISTS `stoic_control` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`day` INTEGER NOT NULL, `text` TEXT NOT NULL, `mine` TEXT NOT NULL, `notMine` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `stoic_weekly` (`weekStart` INTEGER NOT NULL, `win` TEXT NOT NULL, " +
+            "`fail` TEXT NOT NULL, `rule` TEXT NOT NULL, `score` INTEGER, PRIMARY KEY(`weekStart`))",
+    )
+
+    val statements: List<String> = Schema5.statements + stoic
+}

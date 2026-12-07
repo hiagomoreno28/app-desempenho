@@ -26,6 +26,11 @@ import com.hiago.desempenho.data.WealthSnapshot
 import com.hiago.desempenho.data.MoneyAccount
 import com.hiago.desempenho.data.AccountBalance
 import com.hiago.desempenho.data.Invest
+import com.hiago.desempenho.data.ControlNote
+import com.hiago.desempenho.data.FavoriteQuote
+import com.hiago.desempenho.data.Review
+import com.hiago.desempenho.data.ReviewKind
+import com.hiago.desempenho.data.WeeklyReview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,7 +63,15 @@ data class AppState(
     /** Caixinhas não arquivadas, na ordem. */
     val accounts: List<MoneyAccount> = emptyList(),
     val balances: List<AccountBalance> = emptyList(),
+    /** Revisões estoicas, da mais nova para a mais antiga. */
+    val reviews: List<Review> = emptyList(),
+    val favorites: List<FavoriteQuote> = emptyList(),
+    val control: List<ControlNote> = emptyList(),
+    val weekly: List<WeeklyReview> = emptyList(),
 ) {
+    fun review(day: Long, kind: ReviewKind): Review? = reviews.firstOrNull { it.day == day && it.kind == kind }
+    fun isFavorite(quoteId: Int): Boolean = favorites.any { it.quoteId == quoteId }
+
     fun account(id: Long?): MoneyAccount? = id?.let { a -> accounts.firstOrNull { it.id == a } }
 
     /** Situação de cada caixinha hoje. */
@@ -113,14 +126,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dao.balances(),
     ) { c, a, b -> c.copy(accounts = a, balances = b) }
 
+    private val stoicFlow = combine(dao.reviews(), dao.favorites(), dao.controlNotes(), dao.weeklyReviews()) { r, f, c, w ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), reviews = r, favorites = f, control = c, weekly = w)
+    }
+
     private val real = combine(
         combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
             t to Backup.Content(areas, items, entries, notes)
         },
         moneyFlow,
-    ) { (t, c), m ->
+        stoicFlow,
+    ) { (t, c), m, st ->
         build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth,
-            accounts = m.accounts, balances = m.balances), demo = false)
+            accounts = m.accounts, balances = m.balances,
+            reviews = st.reviews, favorites = st.favorites, control = st.control, weekly = st.weekly), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -142,6 +161,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         wealth = c.wealth.sortedBy { it.day },
         accounts = c.accounts.filter { !it.archived }.sortedWith(compareBy({ it.position }, { it.id })),
         balances = c.balances,
+        reviews = c.reviews.sortedWith(compareByDescending<Review> { it.day }.thenBy { it.kind }),
+        favorites = c.favorites.sortedByDescending { it.savedDay },
+        control = c.control.sortedWith(compareByDescending<ControlNote> { it.day }.thenByDescending { it.id }),
+        weekly = c.weekly.sortedByDescending { it.weekStart },
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -513,6 +536,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- estoico ----------
+
+    fun toggleFavorite(quoteId: Int) {
+        if (locked()) return
+        viewModelScope.launch {
+            if (state.value.isFavorite(quoteId)) dao.deleteFavorite(quoteId)
+            else dao.upsertFavorite(FavoriteQuote(quoteId, today.value))
+        }
+    }
+
+    /** Salva a revisão (vazia = apaga). */
+    fun saveReview(r: Review) {
+        if (locked()) return
+        viewModelScope.launch {
+            if (r.isEmpty) dao.deleteReview(r.day, r.kind)
+            else dao.upsertReview(r.copy(savedAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun saveControl(c: ControlNote) {
+        if (locked()) return
+        viewModelScope.launch {
+            if (c.text.isBlank() && c.mine.isBlank() && c.notMine.isBlank()) { if (c.id != 0L) dao.deleteControl(c.id) }
+            else dao.upsertControl(c.copy(text = c.text.trim(), mine = c.mine.trim(), notMine = c.notMine.trim()))
+        }
+    }
+
+    fun deleteControl(c: ControlNote) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteControl(c.id) }
+    }
+
+    fun saveWeekly(w: WeeklyReview) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertWeekly(w) }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -526,6 +586,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     wealth = dao.allWealthOnce(),
                     accounts = dao.allAccountsOnce(),
                     balances = dao.allBalancesOnce(),
+                    reviews = dao.allReviewsOnce(),
+                    favorites = dao.allFavoritesOnce(),
+                    control = dao.allControlOnce(),
+                    weekly = dao.allWeeklyOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -596,6 +660,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (c.accounts.isEmpty()) Invest.defaults.forEach { dao.insertAccountOne(it) } else dao.insertAccounts(c.accounts)
                         dao.insertBalances(c.balances)
                         prefs.setAccountsSeeded()
+                    }
+                    // backup sem a parte estoica (versões antigas) não apaga revisões e frases
+                    if (c.hasStoic) {
+                        dao.deleteAllReviews()
+                        dao.deleteAllFavorites()
+                        dao.deleteAllControl()
+                        dao.deleteAllWeekly()
+                        dao.insertReviews(c.reviews)
+                        dao.insertFavorites(c.favorites)
+                        dao.insertControl(c.control)
+                        dao.insertWeekly(c.weekly)
                     }
                 }
                 prefs.setOnboarded()

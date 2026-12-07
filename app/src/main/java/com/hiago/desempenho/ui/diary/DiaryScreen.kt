@@ -22,6 +22,8 @@ import com.hiago.desempenho.AppState
 import com.hiago.desempenho.ui.components.EmptyState
 import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
+import com.hiago.desempenho.data.Stoic
+import com.hiago.desempenho.ui.stoic.QuoteCard
 
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) { Revisoes("Revisões"), Controle("Controle"), Frases("Frases"), Memento("Memento mori") }
@@ -31,7 +33,12 @@ enum class DiaryTab(val label: String) { Revisoes("Revisões"), Controle("Contro
  * memento mori. Cada parte chega num PR; por enquanto as que faltam mostram o que vem.
  */
 @Composable
-fun DiaryScreen(state: AppState, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun DiaryScreen(
+    state: AppState,
+    onSettings: () -> Unit,
+    onToggleFavorite: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var tab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -57,11 +64,18 @@ fun DiaryScreen(state: AppState, onSettings: () -> Unit, modifier: Modifier = Mo
                 title = "Dicotomia do controle",
                 text = "Anote o que te incomoda e separe o que depende de você do que não depende.",
             )
-            DiaryTab.Frases -> EmptyState(
-                emoji = "📜",
-                title = "Frases favoritas",
-                text = "As citações do dia que você salvar aparecem aqui.",
-            )
+            DiaryTab.Frases -> {
+                val favs = state.favorites.mapNotNull { Stoic.quote(it.quoteId) }
+                if (favs.isEmpty()) {
+                    EmptyState(
+                        emoji = "📜",
+                        title = "Nenhuma frase salva",
+                        text = "Toque no coração da citação do dia, em Hoje, para guardar aqui.",
+                    )
+                } else {
+                    favs.forEach { q -> QuoteCard(q, null, favorite = true, onToggle = { onToggleFavorite(q.id) }) }
+                }
+            }
             DiaryTab.Memento -> EmptyState(
                 emoji = "⏳",
                 title = "Memento mori",
