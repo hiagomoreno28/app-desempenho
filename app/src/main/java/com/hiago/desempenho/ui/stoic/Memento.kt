@@ -29,14 +29,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.hiago.desempenho.data.DateInput
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.components.AppCard
+import com.hiago.desempenho.ui.components.DateMask
 import com.hiago.desempenho.ui.components.fmt
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
-private val BR = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 /** Diário › Memento mori: grade de semanas da vida (cada linha é um ano). Pede a data de nascimento na primeira vez. */
 @Composable
@@ -92,8 +91,8 @@ fun MementoMori(birth: Long?, today: Long, onBirth: (Long?) -> Unit) {
 
 @Composable
 private fun BirthForm(birth: Long?, onSave: (Long?) -> Unit) {
-    var text by rememberSaveable { mutableStateOf(birth?.let { LocalDate.ofEpochDay(it).format(BR) } ?: "") }
-    val parsed = runCatching { LocalDate.parse(text.trim(), BR) }.getOrNull()?.takeIf { it.isBefore(LocalDate.now()) && it.year > 1900 }
+    var text by rememberSaveable { mutableStateOf(DateInput.fromDay(birth)) }
+    val parsed = DateInput.parse(text)
     AppCard {
         Text("Memento mori", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -103,12 +102,14 @@ private fun BirthForm(birth: Long?, onSave: (Long?) -> Unit) {
         )
         OutlinedTextField(
             text,
-            { text = it.filter { c -> c.isDigit() || c == '/' }.take(10) },
+            { text = DateInput.digits(it) },
             Modifier.fillMaxWidth(),
             label = { Text("Data de nascimento (dd/mm/aaaa)") },
             singleLine = true,
-            isError = text.length == 10 && parsed == null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = text.length == 8 && parsed == null,
+            supportingText = if (text.length == 8 && parsed == null) ({ Text("Data inválida") }) else null,
+            visualTransformation = DateMask,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (birth != null) TextButton(onClick = { onSave(null) }) { Text("Apagar") }
