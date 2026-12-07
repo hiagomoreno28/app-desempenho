@@ -264,7 +264,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
             )
-            Tab.Diario -> DiaryScreen(state = state, onSettings = { push(Route.SETTINGS) }, modifier = m)
+            Tab.Diario -> DiaryScreen(state = state, onSettings = { push(Route.SETTINGS) }, onToggleFavorite = vm::toggleFavorite, modifier = m)
             Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) })
         }
     }

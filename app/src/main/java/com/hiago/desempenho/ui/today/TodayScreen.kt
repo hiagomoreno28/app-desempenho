@@ -92,6 +92,8 @@ import com.hiago.desempenho.ui.components.fmt
 import com.hiago.desempenho.ui.components.itemColor
 import com.hiago.desempenho.ui.components.longDate
 import com.hiago.desempenho.ui.components.SettingsButton
+import com.hiago.desempenho.ui.stoic.QuoteCard
+import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.components.rememberHaptics
 import com.hiago.desempenho.ui.components.shortDate
 import com.hiago.desempenho.ui.components.showUndo
@@ -231,6 +233,12 @@ fun TodayScreen(
                     progressOf = state::dayProgress,
                     onSelect = { day = it },
                 )
+            }
+        }
+        if (day == state.today) {
+            item(key = "frase") {
+                val q = Stoic.quoteOf(state.today)
+                QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
             }
         }
         if (day != state.today) {
