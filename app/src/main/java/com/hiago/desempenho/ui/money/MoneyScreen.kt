@@ -95,6 +95,7 @@ fun MoneyScreen(
     snackbar: SnackbarHostState,
     onOpenList: () -> Unit,
     modifier: Modifier = Modifier,
+    onSettings: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { vm.ensureMoneyCategories() }
     val todayMonth = Money.month(state.today)
@@ -128,6 +129,7 @@ fun MoneyScreen(
                 IconButton(onClick = { monthCode = Money.code(month.plusMonths(1)) }, enabled = month < todayMonth) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Próximo mês")
                 }
+                com.hiago.desempenho.ui.components.SettingsButton(onSettings)
             }
 
             if (pending.isNotEmpty()) {

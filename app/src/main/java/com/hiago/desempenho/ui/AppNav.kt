@@ -11,7 +11,11 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -47,13 +51,14 @@ import com.hiago.desempenho.ui.money.MoneyScreen
 import com.hiago.desempenho.ui.onboarding.OnboardingScreen
 import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
+import com.hiago.desempenho.ui.diary.DiaryScreen
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
     Areas("Áreas", Icons.Rounded.DonutLarge),
     Dinheiro("Dinheiro", Icons.Rounded.AccountBalanceWallet),
-    Insights("Insights", Icons.Rounded.Insights),
-    Ajustes("Ajustes", Icons.Rounded.Tune),
+    Diario("Diário", Icons.AutoMirrored.Rounded.MenuBook),
+    Progresso("Progresso", Icons.Rounded.Insights),
 }
 
 /** Telas empilhadas por cima das abas ("" = nenhuma). */
@@ -64,6 +69,7 @@ private object Route {
     const val AREAS_ITEMS = "areas-itens"
     const val NEW_ITEM = "novo"
     const val MONEY_LIST = "lancamentos"
+    const val SETTINGS = "ajustes"
     fun detail(id: Long) = "detalhe:$id"
     fun edit(id: Long) = "editar:$id"
     fun idOf(route: String, prefix: String): Long? =
@@ -71,9 +77,11 @@ private object Route {
 }
 
 /**
- * Barra inferior com 5 abas. O voltar do Android fecha a tela empilhada primeiro,
+ * Barra inferior com 5 abas (Hoje, Áreas, Dinheiro, Diário, Progresso); Ajustes abre pela
+ * engrenagem no topo de cada aba. O voltar do Android fecha a tela empilhada primeiro,
  * depois volta para Hoje, e só então sai do app.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -96,6 +104,33 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         route == Route.BACKUP -> { BackupScreen(vm, prefs, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
+        route == Route.SETTINGS -> {
+            val msg by vm.message.collectAsStateWithLifecycle()
+            LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("Ajustes") },
+                        navigationIcon = {
+                            IconButton(onClick = ::pop) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+                        },
+                    )
+                },
+                snackbarHost = { SnackbarHost(snackbar) },
+            ) { pad ->
+                SettingsScreen(
+                    prefs = prefs,
+                    hasData = state.daysWithEntries.isNotEmpty() && !state.demo,
+                    onDemo = { vm.startDemo(); pop() },
+                    onForjaSync = { vm.syncForja(announce = true) },
+                    onBackup = { push(Route.BACKUP) },
+                    onCatalog = { push(Route.CATALOG) },
+                    onAreasItems = { push(Route.AREAS_ITEMS) },
+                    modifier = Modifier.fillMaxSize().padding(pad),
+                )
+            }
+            return
+        }
         route == Route.AREAS_ITEMS -> {
             AreasItemsScreen(
                 state = state,
@@ -209,6 +244,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onEdit = { push(Route.edit(it.id)) },
                 onNew = { push(Route.NEW_ITEM) },
                 modifier = m,
+                onSettings = { push(Route.SETTINGS) },
             )
             Tab.Areas -> AreasScreen(
                 state = state.withMoney,
@@ -217,6 +253,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onNewItem = { push(Route.NEW_ITEM) },
                 onManage = { push(Route.AREAS_ITEMS) },
                 modifier = m,
+                onSettings = { push(Route.SETTINGS) },
             )
             Tab.Dinheiro -> MoneyScreen(
                 state = state,
@@ -225,18 +262,10 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 snackbar = snackbar,
                 onOpenList = { push(Route.MONEY_LIST) },
                 modifier = m,
+                onSettings = { push(Route.SETTINGS) },
             )
-            Tab.Insights -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m)
-            Tab.Ajustes -> SettingsScreen(
-                prefs = prefs,
-                hasData = state.daysWithEntries.isNotEmpty() && !state.demo,
-                onDemo = vm::startDemo,
-                onForjaSync = { vm.syncForja(announce = true) },
-                onBackup = { push(Route.BACKUP) },
-                onCatalog = { push(Route.CATALOG) },
-                onAreasItems = { push(Route.AREAS_ITEMS) },
-                modifier = m,
-            )
+            Tab.Diario -> DiaryScreen(state = state, onSettings = { push(Route.SETTINGS) }, modifier = m)
+            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) })
         }
     }
 }

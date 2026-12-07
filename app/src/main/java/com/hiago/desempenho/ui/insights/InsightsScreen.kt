@@ -95,7 +95,7 @@ private fun strengthOf(r: Double) = when (Insights.strength(r)) {
 
 /** Insights: gargalo em destaque, padrões e o comparador. */
 @Composable
-fun InsightsScreen(state: AppState, prefs: Prefs, modifier: Modifier = Modifier) {
+fun InsightsScreen(state: AppState, prefs: Prefs, modifier: Modifier = Modifier, onSettings: () -> Unit = {}) {
     var period by rememberSaveable { mutableStateOf(Period.entries.firstOrNull { it.days == prefs.period("insights") } ?: Period.D30) }
     val days = maxOf(period.days, 30)
     val from = state.today - days + 1
@@ -105,7 +105,10 @@ fun InsightsScreen(state: AppState, prefs: Prefs, modifier: Modifier = Modifier)
     val bottleneck = remember(findings) { Insights.bottleneck(findings) }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Insights", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Progresso", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(top = 8.dp))
+            com.hiago.desempenho.ui.components.SettingsButton(onSettings)
+        }
         Text(
             if (days == 365) "Analisando o último ano" else "Analisando os últimos $days dias",
             style = MaterialTheme.typography.bodySmall,

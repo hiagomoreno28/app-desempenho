@@ -91,6 +91,7 @@ import com.hiago.desempenho.ui.components.diasText
 import com.hiago.desempenho.ui.components.fmt
 import com.hiago.desempenho.ui.components.itemColor
 import com.hiago.desempenho.ui.components.longDate
+import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.components.rememberHaptics
 import com.hiago.desempenho.ui.components.shortDate
 import com.hiago.desempenho.ui.components.showUndo
@@ -120,6 +121,7 @@ fun TodayScreen(
     onEdit: (Item) -> Unit,
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
+    onSettings: () -> Unit = {},
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -221,6 +223,7 @@ fun TodayScreen(
                             tint = if (hasNote) MaterialTheme.colorScheme.primary else DesempenhoTheme.colors.textSecondary,
                         )
                     }
+                    SettingsButton(onSettings)
                 }
                 WeekStrip(
                     today = state.today,
