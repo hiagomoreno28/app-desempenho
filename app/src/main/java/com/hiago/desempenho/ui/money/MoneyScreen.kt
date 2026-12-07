@@ -54,6 +54,8 @@ import com.hiago.desempenho.AppState
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.data.Recurring
+import com.hiago.desempenho.data.Subscription
+import com.hiago.desempenho.data.Wish
 import androidx.compose.material3.Surface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.data.Money
@@ -110,6 +112,9 @@ fun MoneyScreen(
     var editIncome by remember { mutableStateOf(false) }
     var editRecurring by remember { mutableStateOf<Recurring?>(null) }
     var editAccount by remember { mutableStateOf<MoneyAccount?>(null) }
+    var editSub by remember { mutableStateOf<Subscription?>(null) }
+    var editWish by remember { mutableStateOf<Wish?>(null) }
+    var simulate by remember { mutableStateOf(false) }
     val monthlyExpenses = remember(state.money, state.today) { Invest.monthlyExpenses(state.money, state.today) }
     val goals by prefs.moneyGoals.collectAsStateWithLifecycle()
     val pending = state.money.filter { !it.confirmed }
@@ -175,7 +180,14 @@ fun MoneyScreen(
                 onPay = { vm.payRecurring(it) },
             )
 
-            SectionHeader("Investimentos")
+            SectionHeader("Assinaturas") {
+                TextButton(onClick = { editSub = Subscription(name = "", amount = 0.0, nextDay = state.today + 30, categoryId = null) }) { Text("+ Nova") }
+            }
+            SubscriptionsCard(state, onEdit = { editSub = it })
+
+            SectionHeader("Investimentos") {
+                TextButton(onClick = { simulate = true }) { Text("Simular juros") }
+            }
             InvestCard(
                 statuses = state.investStatus,
                 history = state.wealthHistory,
@@ -183,6 +195,11 @@ fun MoneyScreen(
                 onOpen = { editAccount = it },
                 onNew = { editAccount = MoneyAccount(name = "", icon = "🏦") },
             )
+
+            SectionHeader("Lista de desejos") {
+                TextButton(onClick = { editWish = Wish(name = "", price = 0.0, addedDay = state.today) }) { Text("+ Desejo") }
+            }
+            WishesCard(state, onEdit = { editWish = it }, onBought = { vm.setWishBought(it, true) })
 
             SectionHeader("Últimos lançamentos") {
                 if (state.money.isNotEmpty()) TextButton(onClick = onOpenList) { Text("Ver todos") }
@@ -227,6 +244,23 @@ fun MoneyScreen(
             onDelete = { vm.deleteRecurring(it); editRecurring = null },
             onDismiss = { editRecurring = null },
         )
+    }
+    editSub?.let { s ->
+        SubscriptionSheet(s, state, onSave = vm::saveSubscription, onDelete = if (s.id == 0L) null else vm::deleteSubscription, onDismiss = { editSub = null })
+    }
+    editWish?.let { w ->
+        WishSheet(
+            w, state, onSave = vm::saveWish,
+            onBought = if (w.id == 0L || w.boughtDay != null) null else { x -> vm.setWishBought(x, true) },
+            onDelete = if (w.id == 0L) null else vm::deleteWish,
+            onDismiss = { editWish = null },
+        )
+    }
+    if (simulate) {
+        val avg = remember(state.money, state.today) {
+            state.money.filter { it.kind == MoneyKind.Investment && it.day > state.today - 90 && it.day <= state.today }.sumOf { it.amount } / 3
+        }
+        SimulatorSheet(state, monthlyAvg = avg.takeIf { it > 0 }, onDismiss = { simulate = false })
     }
     editAccount?.let { a ->
         val existing = a.id != 0L

@@ -213,3 +213,17 @@ object Schema12 {
 
     val statements: List<String> = Schema11.statements + study
 }
+
+/** SQL da versão 13: Dinheiro (lista de desejos e assinaturas). `SchemaTest` confere contra 13.json. */
+object Schema13 {
+    val plan: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `wishes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`price` REAL NOT NULL, `saved` REAL NOT NULL, `monthly` REAL NOT NULL, `accountId` INTEGER, `addedDay` INTEGER NOT NULL, " +
+            "`waitDays` INTEGER NOT NULL, `boughtDay` INTEGER, `position` INTEGER NOT NULL, `note` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `subscriptions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`amount` REAL NOT NULL, `cycle` TEXT NOT NULL, `nextDay` INTEGER NOT NULL, `categoryId` INTEGER, " +
+            "`remindDays` INTEGER NOT NULL, `active` INTEGER NOT NULL, `autoLog` INTEGER NOT NULL, `note` TEXT NOT NULL)",
+    )
+
+    val statements: List<String> = Schema12.statements + plan
+}

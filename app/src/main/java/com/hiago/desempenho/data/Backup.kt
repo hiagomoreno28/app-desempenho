@@ -42,6 +42,9 @@ import java.time.LocalDate
  *              "sessions": [ { "course": 1, "day": "2026-12-07", "minutes": 45 } ],
  *              "languages": [ { "language": "Inglês", "day": "2026-12-07", "text": "...", "words": "...", "minutes": 20 } ] }
  *
+ *   "plan": { "wishes": [ { "name": "...", "price": 3500, "saved": 800, "monthly": 400, "account": null, "added": "2026-12-07", "waitDays": 30 } ],
+ *             "subscriptions": [ { "name": "...", "amount": 55.9, "cycle": "Monthly", "next": "2026-12-15", "category": 3, "remindDays": 3 } ] }
+ *
  * As fotos de progresso ficam só no celular e não entram no backup.
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
@@ -91,7 +94,10 @@ object Backup {
         val courses: List<Course> = emptyList(),
         val studySessions: List<StudySession> = emptyList(),
         val languages: List<LanguageEntry> = emptyList(),
+        val wishes: List<Wish> = emptyList(),
+        val subscriptions: List<Subscription> = emptyList(),
     ) {
+        val hasPlan: Boolean get() = wishes.isNotEmpty() || subscriptions.isNotEmpty()
         val hasStudy: Boolean
             get() = decks.isNotEmpty() || cards.isNotEmpty() || courses.isNotEmpty() || studySessions.isNotEmpty() || languages.isNotEmpty()
         val hasProd: Boolean get() = projects.isNotEmpty() || tasks.isNotEmpty() || pomodoros.isNotEmpty() || weekPlans.isNotEmpty()
@@ -274,6 +280,7 @@ object Backup {
             .put("mind", mindJson(content))
             .put("prod", prodJson(content))
             .put("study", studyJson(content))
+            .put("plan", planJson(content))
             .toString(2)
     }
 
@@ -382,6 +389,63 @@ object Backup {
             )
         }
         return JSONObject().put("decks", decks).put("cards", cards).put("courses", courses).put("sessions", sessions).put("languages", languages)
+    }
+
+    private fun planJson(content: Content): JSONObject {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        val wishes = JSONArray()
+        content.wishes.forEach { w ->
+            wishes.put(
+                JSONObject().put("name", w.name).put("price", w.price).put("saved", w.saved).put("monthly", w.monthly)
+                    .put("account", w.accountId ?: JSONObject.NULL).put("added", day(w.addedDay)).put("waitDays", w.waitDays)
+                    .put("bought", w.boughtDay?.let(::day) ?: JSONObject.NULL).put("position", w.position).put("note", w.note),
+            )
+        }
+        val subs = JSONArray()
+        content.subscriptions.forEach { s ->
+            subs.put(
+                JSONObject().put("name", s.name).put("amount", s.amount).put("cycle", s.cycle.name).put("next", day(s.nextDay))
+                    .put("category", s.categoryId ?: JSONObject.NULL).put("remindDays", s.remindDays).put("active", s.active)
+                    .put("autoLog", s.autoLog).put("note", s.note),
+            )
+        }
+        return JSONObject().put("wishes", wishes).put("subscriptions", subs)
+    }
+
+    private fun readPlan(root: JSONObject, accIds: Map<Long, Long>, catIds: Map<Long, Long>): Pair<List<Wish>, List<Subscription>> {
+        val p = root.optJSONObject("plan") ?: JSONObject()
+        fun optDay(o: JSONObject, k: String) = if (!o.has(k) || o.isNull(k)) null else o.optString(k).takeIf { it.isNotEmpty() }?.let(::parseDay)
+        val today = LocalDate.now().toEpochDay()
+        val wishes = mutableListOf<Wish>()
+        val wArr = p.optJSONArray("wishes") ?: JSONArray()
+        for (i in 0 until wArr.length()) {
+            val o = wArr.getJSONObject(i)
+            val name = o.optString("name").trim()
+            val price = o.optDouble("price", 0.0)
+            if (name.isEmpty() || price.isNaN()) continue
+            wishes += Wish(
+                id = (wishes.size + 1).toLong(), name = name, price = price.coerceAtLeast(0.0),
+                saved = o.optDouble("saved", 0.0).takeIf { !it.isNaN() } ?: 0.0, monthly = o.optDouble("monthly", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                accountId = optLong(o, "account")?.let { accIds[it] }, addedDay = optDay(o, "added") ?: today,
+                waitDays = o.optInt("waitDays", 30).coerceIn(0, 365), boughtDay = optDay(o, "bought"), position = o.optInt("position", i),
+                note = o.optString("note"),
+            )
+        }
+        val subs = mutableListOf<Subscription>()
+        val sArr = p.optJSONArray("subscriptions") ?: JSONArray()
+        for (i in 0 until sArr.length()) {
+            val o = sArr.getJSONObject(i)
+            val name = o.optString("name").trim()
+            val amount = o.optDouble("amount", 0.0)
+            if (name.isEmpty() || amount.isNaN()) continue
+            subs += Subscription(
+                id = (subs.size + 1).toLong(), name = name, amount = amount.coerceAtLeast(0.0), cycle = enumOr(o.optString("cycle"), Cycle.Monthly),
+                nextDay = optDay(o, "next") ?: today, categoryId = optLong(o, "category")?.let { catIds[it] },
+                remindDays = o.optInt("remindDays", 3).coerceIn(0, 30), active = o.optBoolean("active", true),
+                autoLog = o.optBoolean("autoLog", false), note = o.optString("note"),
+            )
+        }
+        return wishes to subs
     }
 
     private class StudyPart(
@@ -917,6 +981,7 @@ object Backup {
         val mind = readMind(root)
         val prod = readProd(root, areaIds)
         val study = readStudy(root, areaIds)
+        val (wishes, subscriptions) = readPlan(root, accIds, catIds)
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
@@ -928,6 +993,7 @@ object Backup {
             moods = mind.moods, gratitude = mind.gratitude, breath = mind.breath,
             projects = prod.projects, tasks = prod.tasks, pomodoros = prod.pomodoros, weekPlans = prod.plans,
             decks = study.decks, cards = study.cards, courses = study.courses, studySessions = study.sessions, languages = study.languages,
+            wishes = wishes, subscriptions = subscriptions,
         )
     }
 

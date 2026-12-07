@@ -719,4 +719,48 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLanguageEntries(list: List<LanguageEntry>)
+
+    // ---------- desejos e assinaturas ----------
+
+    @Query("SELECT * FROM wishes ORDER BY position, id")
+    fun wishes(): Flow<List<Wish>>
+
+    @Query("SELECT * FROM subscriptions ORDER BY nextDay, id")
+    fun subscriptions(): Flow<List<Subscription>>
+
+    @Upsert
+    suspend fun upsertWish(w: Wish)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM wishes")
+    suspend fun nextWishPosition(): Int
+
+    @Query("DELETE FROM wishes WHERE id = :id")
+    suspend fun deleteWish(id: Long)
+
+    @Upsert
+    suspend fun upsertSubscription(s: Subscription)
+
+    @Upsert
+    suspend fun upsertSubscriptions(s: List<Subscription>)
+
+    @Query("DELETE FROM subscriptions WHERE id = :id")
+    suspend fun deleteSubscription(id: Long)
+
+    @Query("SELECT * FROM wishes")
+    suspend fun allWishesOnce(): List<Wish>
+
+    @Query("SELECT * FROM subscriptions")
+    suspend fun allSubscriptionsOnce(): List<Subscription>
+
+    @Query("DELETE FROM wishes")
+    suspend fun deleteAllWishes()
+
+    @Query("DELETE FROM subscriptions")
+    suspend fun deleteAllSubscriptions()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWishes(list: List<Wish>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubscriptions(list: List<Subscription>)
 }
