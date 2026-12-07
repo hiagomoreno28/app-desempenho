@@ -85,6 +85,7 @@ fun AreasScreen(
     onNewItem: () -> Unit,
     onManage: () -> Unit,
     modifier: Modifier = Modifier,
+    onSettings: () -> Unit = {},
 ) {
     val areas = state.areas.filter { !it.hidden }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) } // null = Todas
@@ -92,7 +93,10 @@ fun AreasScreen(
     val area = areas.firstOrNull { it.id == selected }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Áreas", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Áreas", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(top = 8.dp))
+            com.hiago.desempenho.ui.components.SettingsButton(onSettings)
+        }
         if (areas.isEmpty()) {
             EmptyState(
                 emoji = "🍩",

@@ -44,6 +44,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 
 /** Cartão plano (sem sombra), cantos de 16 dp, na cor de superfície. */
 @Composable
@@ -295,4 +299,16 @@ suspend fun SnackbarHostState.showUndo(message: String, onUndo: () -> Unit) {
     currentSnackbarData?.dismiss()
     val r = showSnackbar(message, actionLabel = "Desfazer", withDismissAction = false, duration = SnackbarDuration.Short)
     if (r == SnackbarResult.ActionPerformed) onUndo()
+}
+
+/** Engrenagem que abre os Ajustes (fica no canto de cima das abas). */
+@Composable
+fun SettingsButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            Icons.Rounded.Settings,
+            contentDescription = "Ajustes",
+            tint = DesempenhoTheme.colors.textSecondary,
+        )
+    }
 }

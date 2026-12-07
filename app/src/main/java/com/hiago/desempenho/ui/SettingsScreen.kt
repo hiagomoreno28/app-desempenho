@@ -79,8 +79,6 @@ fun SettingsScreen(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Ajustes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
-
         SectionHeader("Organização")
         AppCard(padding = 0) {
             SettingsRow(Icons.Rounded.Category, "Áreas e itens", "Criar, editar, reordenar e arquivar", onAreasItems)
