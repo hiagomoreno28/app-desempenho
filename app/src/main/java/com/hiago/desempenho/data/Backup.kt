@@ -26,6 +26,10 @@ import java.time.LocalDate
  *             "sleep": [ { "day": "2026-12-07", "bed": "23:30", "wake": "07:00", "quality": 4 } ],
  *             "fasts": [ { "start": 1765000000000, "end": 1765057600000, "goalHours": 16 } ] } }
  *
+ *   "mind": { "moods": [ { "day": "2026-12-07", "mood": 4, "note": "" } ],
+ *             "gratitude": [ { "day": "2026-12-07", "text": "..." } ],
+ *             "breath": [ { "day": "2026-12-07", "seconds": 300, "kind": "Box" } ] }
+ *
  * As fotos de progresso ficam só no celular e não entram no backup.
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
@@ -63,7 +67,11 @@ object Backup {
         val bodyGoals: BodyGoals? = null,
         /** Só para a tela (as fotos não vão no backup). */
         val photos: List<BodyPhoto> = emptyList(),
+        val moods: List<MoodLog> = emptyList(),
+        val gratitude: List<Gratitude> = emptyList(),
+        val breath: List<BreathSession> = emptyList(),
     ) {
+        val hasMind: Boolean get() = moods.isNotEmpty() || gratitude.isNotEmpty() || breath.isNotEmpty()
         val hasBody: Boolean get() = water.isNotEmpty() || sleep.isNotEmpty() || fasts.isNotEmpty()
         val hasReading: Boolean get() = books.isNotEmpty() || sessions.isNotEmpty() || bookNotes.isNotEmpty()
         val hasStoic: Boolean get() = reviews.isNotEmpty() || favorites.isNotEmpty() || control.isNotEmpty() || weekly.isNotEmpty()
@@ -239,6 +247,7 @@ object Backup {
             .put("stoic", JSONObject().put("reviews", reviews).put("favorites", favs).put("control", control).put("weekly", weekly))
             .put("reading", reading)
             .put("body", bodyJson(content))
+            .put("mind", mindJson(content))
             .toString(2)
     }
 
@@ -265,6 +274,58 @@ object Backup {
             )
         }
         return body
+    }
+
+    private fun mindJson(content: Content): JSONObject {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        val moods = JSONArray()
+        content.moods.sortedBy { it.day }.forEach { m ->
+            moods.put(JSONObject().put("day", day(m.day)).put("mood", m.mood).put("note", m.note).put("savedAt", m.savedAt))
+        }
+        val gratitude = JSONArray()
+        content.gratitude.sortedWith(compareBy({ it.day }, { it.id })).forEach { g ->
+            gratitude.put(JSONObject().put("day", day(g.day)).put("text", g.text))
+        }
+        val breath = JSONArray()
+        content.breath.sortedWith(compareBy({ it.day }, { it.id })).forEach { b ->
+            breath.put(JSONObject().put("day", day(b.day)).put("seconds", b.seconds).put("kind", b.kind.name).put("startedAt", b.startedAt))
+        }
+        return JSONObject().put("moods", moods).put("gratitude", gratitude).put("breath", breath)
+    }
+
+    private class MindPart(val moods: List<MoodLog>, val gratitude: List<Gratitude>, val breath: List<BreathSession>)
+
+    private fun readMind(root: JSONObject): MindPart {
+        val m = root.optJSONObject("mind") ?: JSONObject()
+        fun marr(k: String) = m.optJSONArray(k) ?: JSONArray()
+        val moods = mutableListOf<MoodLog>()
+        val mArr = marr("moods")
+        for (i in 0 until mArr.length()) {
+            val o = mArr.getJSONObject(i)
+            val mood = o.optInt("mood", 0)
+            if (mood !in 1..5) continue
+            moods += MoodLog(parseDay(o.optString("day")), mood, o.optString("note"), o.optLong("savedAt", 0))
+        }
+        val gratitude = mutableListOf<Gratitude>()
+        val gArr = marr("gratitude")
+        for (i in 0 until gArr.length()) {
+            val o = gArr.getJSONObject(i)
+            val text = o.optString("text").trim()
+            if (text.isEmpty()) continue
+            gratitude += Gratitude(id = (i + 1).toLong(), day = parseDay(o.optString("day")), text = text)
+        }
+        val breath = mutableListOf<BreathSession>()
+        val bArr = marr("breath")
+        for (i in 0 until bArr.length()) {
+            val o = bArr.getJSONObject(i)
+            val sec = o.optInt("seconds", 0)
+            if (sec <= 0) continue
+            breath += BreathSession(
+                id = (i + 1).toLong(), day = parseDay(o.optString("day")), seconds = sec,
+                kind = enumOr(o.optString("kind"), BreathKind.Meditation), startedAt = o.optLong("startedAt", 0),
+            )
+        }
+        return MindPart(moods.distinctBy { it.day }, gratitude, breath)
     }
 
     /** "23:30" → 1410; null se não for um horário. */
@@ -639,6 +700,7 @@ object Backup {
             )
         }
         val body = readBody(root)
+        val mind = readMind(root)
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
@@ -647,6 +709,7 @@ object Backup {
             control = control, weekly = weekly.distinctBy { it.weekStart },
             books = books, sessions = sessions, bookNotes = bookNotes, readingGoals = goals,
             water = body.water, sleep = body.sleep, fasts = body.fasts, bodyGoals = body.goals,
+            moods = mind.moods, gratitude = mind.gratitude, breath = mind.breath,
         )
     }
 

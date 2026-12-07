@@ -44,6 +44,9 @@ import com.hiago.desempenho.data.BodyReminders
 import com.hiago.desempenho.data.Fast
 import com.hiago.desempenho.data.SleepLog
 import com.hiago.desempenho.data.WaterDay
+import com.hiago.desempenho.data.BreathSession
+import com.hiago.desempenho.data.Gratitude
+import com.hiago.desempenho.data.MoodLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -95,7 +98,16 @@ data class AppState(
     val fasts: List<Fast> = emptyList(),
     /** Fotos de progresso, da mais nova para a mais antiga. */
     val photos: List<BodyPhoto> = emptyList(),
+    /** Humor por dia, do mais novo para o mais antigo. */
+    val moods: List<MoodLog> = emptyList(),
+    /** Gratidão, da mais nova para a mais antiga. */
+    val gratitude: List<Gratitude> = emptyList(),
+    /** Meditação e respiração, da mais nova para a mais antiga. */
+    val breath: List<BreathSession> = emptyList(),
 ) {
+    fun moodOn(day: Long): MoodLog? = moods.firstOrNull { it.day == day }
+    fun gratitudeOn(day: Long): List<Gratitude> = gratitude.filter { it.day == day }
+
     val runningFast: Fast? get() = fasts.firstOrNull { it.running }
     fun waterOn(day: Long): Int = water[day] ?: 0
     fun sleepOn(day: Long): SleepLog? = sleep.firstOrNull { it.day == day }
@@ -171,6 +183,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), water = w, sleep = s, fasts = f, photos = p)
     }
 
+    private val mindFlow = combine(dao.moods(), dao.gratitude(), dao.breath()) { m, g, b ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), moods = m, gratitude = g, breath = b)
+    }
+
+    /** Corpo e Mente juntos (o combine aceita no máximo 5 fluxos). */
+    private val lifeFlow = combine(bodyFlow, mindFlow) { b, m -> b.copy(moods = m.moods, gratitude = m.gratitude, breath = m.breath) }
+
     private val real = combine(
         combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
             t to Backup.Content(areas, items, entries, notes)
@@ -178,13 +197,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         moneyFlow,
         stoicFlow,
         readingFlow,
-        bodyFlow,
+        lifeFlow,
     ) { (t, c), m, st, rd, bd ->
         build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth,
             accounts = m.accounts, balances = m.balances,
             reviews = st.reviews, favorites = st.favorites, control = st.control, weekly = st.weekly,
             books = rd.books, sessions = rd.sessions, bookNotes = rd.bookNotes,
-            water = bd.water, sleep = bd.sleep, fasts = bd.fasts, photos = bd.photos), demo = false)
+            water = bd.water, sleep = bd.sleep, fasts = bd.fasts, photos = bd.photos,
+            moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -217,6 +237,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sleep = c.sleep.sortedByDescending { it.day },
         fasts = c.fasts.sortedByDescending { it.startAt },
         photos = c.photos.sortedWith(compareByDescending<BodyPhoto> { it.day }.thenByDescending { it.id }),
+        moods = c.moods.sortedByDescending { it.day },
+        gratitude = c.gratitude.sortedWith(compareByDescending<Gratitude> { it.day }.thenByDescending { it.id }),
+        breath = c.breath.sortedWith(compareByDescending<BreathSession> { it.day }.thenByDescending { it.id }),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -857,6 +880,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Reminders.rescheduleAll(getApplication())
     }
 
+    // ---------- mente ----------
+
+    /** Salva o humor do dia (mood 0 = apaga). */
+    fun saveMood(day: Long, mood: Int, note: String? = null) {
+        if (!guard(day)) return
+        viewModelScope.launch {
+            if (mood !in 1..5) dao.deleteMood(day)
+            else dao.upsertMood(MoodLog(day, mood, (note ?: state.value.moodOn(day)?.note).orEmpty().trim(), System.currentTimeMillis()))
+        }
+    }
+
+    fun saveGratitude(g: Gratitude) {
+        if (!guard(g.day)) return
+        viewModelScope.launch {
+            val t = g.text.trim()
+            if (t.isEmpty()) { if (g.id != 0L) dao.deleteGratitude(g.id) } else dao.upsertGratitude(g.copy(text = t))
+        }
+    }
+
+    fun deleteGratitude(g: Gratitude) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteGratitude(g.id) }
+    }
+
+    fun saveBreath(b: BreathSession) {
+        if (!guard(b.day) || b.seconds <= 0) return
+        viewModelScope.launch { dao.upsertBreath(b) }
+        if (b.id == 0L) _message.value = "${b.kind.emoji} ${b.kind.label}: ${b.seconds / 60} min registrados."
+    }
+
+    fun deleteBreath(b: BreathSession) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteBreath(b.id) }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -882,6 +940,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sleep = dao.allSleepOnce(),
                     fasts = dao.allFastsOnce(),
                     bodyGoals = prefs.bodyGoals.value,
+                    moods = dao.allMoodsOnce(),
+                    gratitude = dao.allGratitudeOnce(),
+                    breath = dao.allBreathOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -981,6 +1042,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertWater(c.water)
                         dao.insertSleep(c.sleep)
                         dao.insertFasts(c.fasts)
+                    }
+                    // backup sem a parte da Mente (versões antigas) não apaga humor, gratidão e meditação
+                    if (c.hasMind) {
+                        dao.deleteAllMoods()
+                        dao.deleteAllGratitude()
+                        dao.deleteAllBreath()
+                        dao.insertMoods(c.moods)
+                        dao.insertGratitude(c.gratitude)
+                        dao.insertBreath(c.breath)
                     }
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)

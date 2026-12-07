@@ -162,3 +162,17 @@ object Schema9 {
 
     val statements: List<String> = Schema8.statements + body
 }
+
+/** SQL da versão 10: Mente (humor, gratidão e sessões de meditação/respiração). `SchemaTest` confere contra 10.json. */
+object Schema10 {
+    val mind: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `mind_mood` (`day` INTEGER NOT NULL, `mood` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+            "`savedAt` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+        "CREATE TABLE IF NOT EXISTS `mind_gratitude` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` INTEGER NOT NULL, " +
+            "`text` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `mind_breath` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` INTEGER NOT NULL, " +
+            "`seconds` INTEGER NOT NULL, `kind` TEXT NOT NULL, `startedAt` INTEGER NOT NULL)",
+    )
+
+    val statements: List<String> = Schema9.statements + mind
+}

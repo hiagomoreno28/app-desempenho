@@ -43,7 +43,10 @@ import androidx.compose.runtime.remember
 enum class MindSection(val label: String) { Diario("Diário"), Leitura("Leitura") }
 
 /** Abas internas do Diário. */
-enum class DiaryTab(val label: String) { Revisoes("Revisões"), Controle("Controle"), Frases("Frases"), Memento("Memento mori") }
+enum class DiaryTab(val label: String) {
+    Revisoes("Revisões"), Humor("Humor"), Gratidao("Gratidão"), Respirar("Respirar"),
+    Controle("Controle"), Frases("Frases"), Memento("Memento mori"),
+}
 
 /**
  * Aba Mente: o Diário (revisões da manhã e da noite, dicotomia do controle, frases favoritas e
@@ -65,6 +68,8 @@ fun DiaryScreen(
     section: MindSection = MindSection.Diario,
     onSection: (MindSection) -> Unit = {},
     reading: @Composable () -> Unit = {},
+    /** Humor, Gratidão e Respirar (desenhados por quem chama). */
+    extra: @Composable (DiaryTab) -> Unit = {},
 ) {
     var open by remember { mutableStateOf<Review?>(null) }
     var control by remember { mutableStateOf<ControlNote?>(null) }
@@ -73,7 +78,7 @@ fun DiaryScreen(
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text("Mente", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (section == MindSection.Diario) "revisões, controle e frases" else "estante, cronômetro e aprendizados",
+                    if (section == MindSection.Diario) "revisões, humor, gratidão e respiração" else "estante, cronômetro e aprendizados",
                     style = MaterialTheme.typography.bodySmall,
                     color = DesempenhoTheme.colors.textSecondary,
                 )
@@ -124,6 +129,7 @@ fun DiaryScreen(
                 }
             }
             DiaryTab.Memento -> com.hiago.desempenho.ui.stoic.MementoMori(birth, state.today, onBirth)
+            DiaryTab.Humor, DiaryTab.Gratidao, DiaryTab.Respirar -> extra(tab)
         }
     }
     control?.let { c ->

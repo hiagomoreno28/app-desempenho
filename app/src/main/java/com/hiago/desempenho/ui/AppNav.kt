@@ -62,6 +62,13 @@ import com.hiago.desempenho.ui.reading.ReadingTab
 import com.hiago.desempenho.ui.reading.ReadingTodayCard
 import com.hiago.desempenho.ui.body.BodyScreen
 import com.hiago.desempenho.ui.body.BodyTodayCard
+import com.hiago.desempenho.data.BreathKind
+import com.hiago.desempenho.data.Gratitude
+import com.hiago.desempenho.ui.mind.BreathScreen
+import com.hiago.desempenho.ui.mind.BreathTab
+import com.hiago.desempenho.ui.mind.GratitudeTab
+import com.hiago.desempenho.ui.mind.MindTodayCard
+import com.hiago.desempenho.ui.mind.MoodTab
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
@@ -82,6 +89,7 @@ private object Route {
     const val SETTINGS = "ajustes"
     const val FOCUS = "leitura-foco"
     const val BODY = "corpo"
+    fun breath(kind: BreathKind, minutes: Int) = "respirar:${kind.name}:$minutes"
     fun book(id: Long) = "livro:$id"
     fun detail(id: Long) = "detalhe:$id"
     fun edit(id: Long) = "editar:$id"
@@ -124,6 +132,13 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             val msg by vm.message.collectAsStateWithLifecycle()
             LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
             FocusScreen(state, prefs, vm, onBack = ::pop)
+            return
+        }
+        route.startsWith("respirar:") -> {
+            val parts = route.split(':')
+            val kind = BreathKind.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: BreathKind.Meditation
+            val minutes = parts.getOrNull(2)?.toIntOrNull()?.coerceIn(1, 120) ?: 5
+            BreathScreen(kind, minutes, state.today, onSave = vm::saveBreath, onClose = ::pop)
             return
         }
         route == Route.BODY -> {
@@ -317,6 +332,14 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onControl = { diaryTab = DiaryTab.Controle; mindSection = MindSection.Diario; tab = Tab.Diario },
                 readingCard = readingCard,
                 bodyCard = bodyCard,
+                mindCard = {
+                    MindTodayCard(
+                        state = state,
+                        onMood = { vm.saveMood(state.today, it) },
+                        onGratitude = { vm.saveGratitude(Gratitude(day = state.today, text = it)) },
+                        onOpen = { diaryTab = DiaryTab.Humor; mindSection = MindSection.Diario; tab = Tab.Diario },
+                    )
+                },
             )
             Tab.Areas -> AreasScreen(
                 state = state.withMoney,
@@ -350,6 +373,14 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onTab = { diaryTab = it },
                 section = mindSection,
                 onSection = { mindSection = it },
+                extra = { t ->
+                    when (t) {
+                        DiaryTab.Humor -> MoodTab(state, vm)
+                        DiaryTab.Gratidao -> GratitudeTab(state, vm)
+                        DiaryTab.Respirar -> BreathTab(state, vm, onStart = { k, m -> push(Route.breath(k, m)) })
+                        else -> {}
+                    }
+                },
                 reading = {
                     ReadingContent(
                         state = state,
