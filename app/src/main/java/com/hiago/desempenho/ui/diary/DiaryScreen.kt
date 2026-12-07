@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.hiago.desempenho.ui.diary
 
 import androidx.compose.foundation.horizontalScroll
@@ -8,6 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,12 +39,15 @@ import com.hiago.desempenho.ui.stoic.ControlSheet
 import com.hiago.desempenho.data.ReviewKind
 import androidx.compose.runtime.remember
 
+/** As duas partes da aba Mente. */
+enum class MindSection(val label: String) { Diario("Diário"), Leitura("Leitura") }
+
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) { Revisoes("Revisões"), Controle("Controle"), Frases("Frases"), Memento("Memento mori") }
 
 /**
- * Aba Diário: revisões da manhã e da noite, dicotomia do controle, frases favoritas e
- * memento mori. Cada parte chega num PR; por enquanto as que faltam mostram o que vem.
+ * Aba Mente: o Diário (revisões da manhã e da noite, dicotomia do controle, frases favoritas e
+ * memento mori) e a Leitura (estante, cronômetro, aprendizados e conquistas), trocados no topo.
  */
 @Composable
 fun DiaryScreen(
@@ -53,23 +62,41 @@ fun DiaryScreen(
     modifier: Modifier = Modifier,
     tab: DiaryTab = DiaryTab.Revisoes,
     onTab: (DiaryTab) -> Unit = {},
+    section: MindSection = MindSection.Diario,
+    onSection: (MindSection) -> Unit = {},
+    reading: @Composable () -> Unit = {},
 ) {
     var open by remember { mutableStateOf<Review?>(null) }
     var control by remember { mutableStateOf<ControlNote?>(null) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                Text("Diário", style = MaterialTheme.typography.titleLarge)
-                Text("revisões, controle e frases", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+                Text("Mente", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (section == MindSection.Diario) "revisões, controle e frases" else "estante, cronômetro e aprendizados",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesempenhoTheme.colors.textSecondary,
+                )
             }
             SettingsButton(onSettings)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            MindSection.entries.forEachIndexed { i, s ->
+                SegmentedButton(
+                    selected = section == s,
+                    onClick = { onSection(s) },
+                    shape = SegmentedButtonDefaults.itemShape(i, MindSection.entries.size),
+                ) { Text(s.label) }
+            }
+        }
+        if (section == MindSection.Leitura) {
+            reading()
+        } else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DiaryTab.entries.forEach { t ->
                 FilterChip(selected = tab == t, onClick = { onTab(t) }, label = { Text(t.label) })
             }
         }
-        when (tab) {
+        if (section == MindSection.Diario) when (tab) {
             DiaryTab.Revisoes -> if (state.reviews.isEmpty()) {
                 EmptyState(
                     emoji = "🌅",

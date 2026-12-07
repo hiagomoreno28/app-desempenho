@@ -110,3 +110,23 @@ object Schema6 {
 
     val statements: List<String> = Schema5.statements + stoic
 }
+
+/**
+ * SQL da versão 7: leitura (estante, sessões e aprendizados). A migração 6 → 7 só cria as
+ * tabelas. `SchemaTest` confere contra 7.json.
+ */
+object Schema7 {
+    val reading: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `books` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+            "`author` TEXT NOT NULL, `pages` INTEGER NOT NULL, `currentPage` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+            "`colorIndex` INTEGER NOT NULL, `addedDay` INTEGER NOT NULL, `startedDay` INTEGER, `finishedDay` INTEGER, " +
+            "`rating` INTEGER, `review` TEXT NOT NULL, `position` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `reading_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER, " +
+            "`day` INTEGER NOT NULL, `seconds` INTEGER NOT NULL, `pages` INTEGER NOT NULL, `endPage` INTEGER, " +
+            "`timed` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `book_notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER, " +
+            "`day` INTEGER NOT NULL, `kind` TEXT NOT NULL, `text` TEXT NOT NULL, `page` INTEGER, `favorite` INTEGER NOT NULL)",
+    )
+
+    val statements: List<String> = Schema6.statements + reading
+}

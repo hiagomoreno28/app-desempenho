@@ -129,6 +129,8 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
     onControl: (() -> Unit)? = null,
+    /** Cartão da leitura (meta do dia e cronômetro); null = não mostra. */
+    readingCard: (@Composable () -> Unit)? = null,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -253,6 +255,7 @@ fun TodayScreen(
                     onOpen = { sheet = Sheet.StoicReview(it) },
                 )
             }
+            if (readingCard != null) item(key = "leitura") { readingCard() }
         }
         if (day != state.today) {
             item(key = "editando") { EditingBanner(day) { day = state.today } }

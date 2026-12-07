@@ -16,7 +16,11 @@ import java.time.LocalDate
  *   "dayNotes": [ { "day": "2026-12-01", "energy": "", "drain": "", "tomorrow": "", "free": "" } ],
  *   "money": { "categories": [...], "entries": [...], "recurring": [...], "wealth": [...],
  *              "accounts": [...], "balances": [ { "account": 1, "day": "2026-12-01", "value": 1000 } ] },
- *   "stoic": { "reviews": [...], "favorites": [ { "quote": 11, "day": "2026-12-07" } ], "control": [...], "weekly": [...] } }
+ *   "stoic": { "reviews": [...], "favorites": [ { "quote": 11, "day": "2026-12-07" } ], "control": [...], "weekly": [...] },
+ *   "reading": { "goals": { "dailyMinutes": 20, "weeklyMinutes": 120, "yearBooks": 12 },
+ *                "books": [ { "id": 1, "title": "...", "status": "Reading", "pages": 320, "currentPage": 80, ... } ],
+ *                "sessions": [ { "book": 1, "day": "2026-12-07", "seconds": 1500, "pages": 18, ... } ],
+ *                "notes": [ { "book": 1, "day": "2026-12-07", "kind": "Insight", "text": "...", "page": 42 } ] } }
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
@@ -41,7 +45,13 @@ object Backup {
         val favorites: List<FavoriteQuote> = emptyList(),
         val control: List<ControlNote> = emptyList(),
         val weekly: List<WeeklyReview> = emptyList(),
+        val books: List<Book> = emptyList(),
+        val sessions: List<ReadingSession> = emptyList(),
+        val bookNotes: List<BookNote> = emptyList(),
+        /** null = backup sem a parte de leitura. */
+        val readingGoals: ReadingGoals? = null,
     ) {
+        val hasReading: Boolean get() = books.isNotEmpty() || sessions.isNotEmpty() || bookNotes.isNotEmpty()
         val hasStoic: Boolean get() = reviews.isNotEmpty() || favorites.isNotEmpty() || control.isNotEmpty() || weekly.isNotEmpty()
         val days: Int get() = entries.map { it.day }.distinct().size
         val firstDay: Long? get() = entries.minOfOrNull { it.day }
@@ -170,6 +180,36 @@ object Backup {
                     .put("score", w.score ?: JSONObject.NULL),
             )
         }
+        val books = JSONArray()
+        content.books.forEach { b ->
+            books.put(
+                JSONObject().put("id", b.id).put("title", b.title).put("author", b.author).put("pages", b.pages)
+                    .put("currentPage", b.currentPage).put("status", b.status.name).put("colorIndex", b.colorIndex)
+                    .put("addedDay", day(b.addedDay))
+                    .put("startedDay", b.startedDay?.let(::day) ?: JSONObject.NULL)
+                    .put("finishedDay", b.finishedDay?.let(::day) ?: JSONObject.NULL)
+                    .put("rating", b.rating ?: JSONObject.NULL).put("review", b.review).put("position", b.position),
+            )
+        }
+        val sessions = JSONArray()
+        content.sessions.sortedWith(compareBy({ it.day }, { it.id })).forEach { r ->
+            sessions.put(
+                JSONObject().put("book", r.bookId ?: JSONObject.NULL).put("day", day(r.day)).put("seconds", r.seconds)
+                    .put("pages", r.pages).put("endPage", r.endPage ?: JSONObject.NULL).put("timed", r.timed)
+                    .put("startedAt", r.startedAt),
+            )
+        }
+        val bookNotes = JSONArray()
+        content.bookNotes.sortedWith(compareBy({ it.day }, { it.id })).forEach { n ->
+            bookNotes.put(
+                JSONObject().put("book", n.bookId ?: JSONObject.NULL).put("day", day(n.day)).put("kind", n.kind.name)
+                    .put("text", n.text).put("page", n.page ?: JSONObject.NULL).put("favorite", n.favorite),
+            )
+        }
+        val reading = JSONObject().put("books", books).put("sessions", sessions).put("notes", bookNotes)
+        content.readingGoals?.let { g ->
+            reading.put("goals", JSONObject().put("dailyMinutes", g.dailyMinutes).put("weeklyMinutes", g.weeklyMinutes).put("yearBooks", g.yearBooks))
+        }
         return JSONObject()
             .put("app", "desempenho")
             .put("version", VERSION)
@@ -182,6 +222,7 @@ object Backup {
                     .put("accounts", accounts).put("balances", balances),
             )
             .put("stoic", JSONObject().put("reviews", reviews).put("favorites", favs).put("control", control).put("weekly", weekly))
+            .put("reading", reading)
             .toString(2)
     }
 
@@ -436,12 +477,78 @@ object Backup {
                 if (o.isNull("score") || !o.has("score")) null else o.optInt("score"),
             )
         }
+        val rd = root.optJSONObject("reading") ?: JSONObject()
+        fun rarr(k: String) = rd.optJSONArray(k) ?: JSONArray()
+        val bookIds = mutableMapOf<Long, Long>()
+        val books = mutableListOf<Book>()
+        val bArr = rarr("books")
+        for (i in 0 until bArr.length()) {
+            val o = bArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            bookIds[o.optLong("id", id)] = id
+            fun optDay(k: String) = if (!o.has(k) || o.isNull(k)) null else o.optString(k).takeIf { it.isNotEmpty() }?.let(::parseDay)
+            books += Book(
+                id = id,
+                title = o.optString("title").ifBlank { "Livro ${i + 1}" },
+                author = o.optString("author"),
+                pages = o.optInt("pages", 0).coerceAtLeast(0),
+                currentPage = o.optInt("currentPage", 0).coerceAtLeast(0),
+                status = enumOr(o.optString("status"), BookStatus.Want),
+                colorIndex = o.optInt("colorIndex", 1).coerceIn(0, 7),
+                addedDay = optDay("addedDay") ?: LocalDate.now().toEpochDay(),
+                startedDay = optDay("startedDay"),
+                finishedDay = optDay("finishedDay"),
+                rating = optLong(o, "rating")?.toInt()?.coerceIn(1, 5),
+                review = o.optString("review"),
+                position = o.optInt("position", i),
+            )
+        }
+        val sessions = mutableListOf<ReadingSession>()
+        val sArr = rarr("sessions")
+        for (i in 0 until sArr.length()) {
+            val o = sArr.getJSONObject(i)
+            sessions += ReadingSession(
+                id = (i + 1).toLong(),
+                bookId = optLong(o, "book")?.let { bookIds[it] },
+                day = parseDay(o.optString("day")),
+                seconds = o.optInt("seconds", 0).coerceAtLeast(0),
+                pages = o.optInt("pages", 0).coerceAtLeast(0),
+                endPage = optLong(o, "endPage")?.toInt(),
+                timed = o.optBoolean("timed", false),
+                startedAt = o.optLong("startedAt", 0),
+            )
+        }
+        val bookNotes = mutableListOf<BookNote>()
+        val nArr = rarr("notes")
+        for (i in 0 until nArr.length()) {
+            val o = nArr.getJSONObject(i)
+            val text = o.optString("text").trim()
+            if (text.isEmpty()) continue
+            bookNotes += BookNote(
+                id = (i + 1).toLong(),
+                bookId = optLong(o, "book")?.let { bookIds[it] },
+                day = parseDay(o.optString("day")),
+                kind = enumOr(o.optString("kind"), NoteKind.Insight),
+                text = text,
+                page = optLong(o, "page")?.toInt(),
+                favorite = o.optBoolean("favorite", false),
+            )
+        }
+        val goals = rd.optJSONObject("goals")?.let { g ->
+            val d = ReadingGoals()
+            ReadingGoals(
+                dailyMinutes = g.optInt("dailyMinutes", d.dailyMinutes).coerceAtLeast(0),
+                weeklyMinutes = g.optInt("weeklyMinutes", d.weeklyMinutes).coerceAtLeast(0),
+                yearBooks = g.optInt("yearBooks", d.yearBooks).coerceAtLeast(0),
+            )
+        }
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
             accounts = accounts, balances = balances.distinctBy { it.accountId to it.day },
             reviews = reviews.distinctBy { it.day to it.kind }, favorites = favorites.distinctBy { it.quoteId },
             control = control, weekly = weekly.distinctBy { it.weekStart },
+            books = books, sessions = sessions, bookNotes = bookNotes, readingGoals = goals,
         )
     }
 

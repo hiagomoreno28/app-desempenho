@@ -1,6 +1,7 @@
 package com.hiago.desempenho
 
 import android.content.Context
+import com.hiago.desempenho.data.ReadingGoals
 import com.hiago.desempenho.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -105,6 +106,69 @@ class Prefs(context: Context) {
             }
         }.apply()
         _forja.value = status
+    }
+
+    // ---------- leitura ----------
+
+    private val _readingGoals = MutableStateFlow(
+        ReadingGoals().let { d ->
+            ReadingGoals(
+                sp.getInt("leitura_meta_dia", d.dailyMinutes),
+                sp.getInt("leitura_meta_semana", d.weeklyMinutes),
+                sp.getInt("leitura_meta_ano", d.yearBooks),
+            )
+        },
+    )
+    val readingGoals: StateFlow<ReadingGoals> = _readingGoals.asStateFlow()
+
+    fun setReadingGoals(g: ReadingGoals) {
+        sp.edit().putInt("leitura_meta_dia", g.dailyMinutes).putInt("leitura_meta_semana", g.weeklyMinutes)
+            .putInt("leitura_meta_ano", g.yearBooks).apply()
+        _readingGoals.value = g
+    }
+
+    /**
+     * Cronômetro de leitura em andamento. Fica salvo para continuar contando mesmo se o app
+     * fechar: [runningSince] é a hora (epoch ms) em que voltou a contar (null = pausado) e
+     * [accumulatedMs] o tempo contado antes disso.
+     */
+    data class ReadingTimer(
+        val bookId: Long?,
+        val startedAt: Long,
+        val accumulatedMs: Long = 0,
+        val runningSince: Long? = startedAt,
+        val startPage: Int? = null,
+    ) {
+        fun elapsedMs(now: Long): Long = accumulatedMs + (runningSince?.let { (now - it).coerceAtLeast(0) } ?: 0)
+        val running: Boolean get() = runningSince != null
+    }
+
+    private val _readingTimer = MutableStateFlow(
+        sp.getLong("leitura_timer_inicio", -1L).takeIf { it >= 0 }?.let { start ->
+            ReadingTimer(
+                bookId = sp.getLong("leitura_timer_livro", -1L).takeIf { it > 0 },
+                startedAt = start,
+                accumulatedMs = sp.getLong("leitura_timer_acumulado", 0L),
+                runningSince = sp.getLong("leitura_timer_desde", -1L).takeIf { it >= 0 },
+                startPage = sp.getInt("leitura_timer_pagina", -1).takeIf { it >= 0 },
+            )
+        },
+    )
+    val readingTimer: StateFlow<ReadingTimer?> = _readingTimer.asStateFlow()
+
+    fun setReadingTimer(t: ReadingTimer?) {
+        val keys = listOf("leitura_timer_inicio", "leitura_timer_livro", "leitura_timer_acumulado", "leitura_timer_desde", "leitura_timer_pagina")
+        sp.edit().apply {
+            keys.forEach { remove(it) }
+            if (t != null) {
+                putLong("leitura_timer_inicio", t.startedAt)
+                t.bookId?.let { putLong("leitura_timer_livro", it) }
+                putLong("leitura_timer_acumulado", t.accumulatedMs)
+                t.runningSince?.let { putLong("leitura_timer_desde", it) }
+                t.startPage?.let { putInt("leitura_timer_pagina", it) }
+            }
+        }.apply()
+        _readingTimer.value = t
     }
 
     fun setTheme(mode: ThemeMode) {

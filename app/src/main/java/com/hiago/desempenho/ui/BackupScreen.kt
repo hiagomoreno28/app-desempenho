@@ -127,7 +127,8 @@ fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
                         "${c.areas.size} áreas · ${c.items.size} itens" +
                             (if (archived > 0) " ($archived arquivados)" else "") +
                             "\n${diasText(c.days)} com registro, $period" +
-                            (if (c.dayNotes.isNotEmpty()) "\n${c.dayNotes.size} notas do dia" else ""),
+                            (if (c.dayNotes.isNotEmpty()) "\n${c.dayNotes.size} notas do dia" else "") +
+                            (if (c.hasReading) "\n${c.books.size} livros · ${c.sessions.size} sessões de leitura · ${c.bookNotes.size} aprendizados" else ""),
                     )
                     Text(
                         (if (c.money.isNotEmpty()) "${c.money.size} lançamentos de dinheiro\n" else "") +

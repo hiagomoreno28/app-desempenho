@@ -23,7 +23,8 @@ Kotlin + Jetpack Compose + Material 3 + Room, Android 8.0 (API 26) ou mais novo.
 
 - `ui/theme/` – sistema visual: cores fixas (claro e escuro), as 8 cores de área, tipografia e espaçamentos
 - `ui/components/` – componentes reutilizáveis: `ItemRow`, `CheckCircle`, `Stepper`, `RatingDots`, `ValueChip`, `ProgressRing`, `WeekStrip`, `Heatmap`, `Sparkline`, `MetricChart`, `StatTile`, `PeriodSelector`, `InsightCard`, `EmptyState`, desfazer
-- `ui/AppNav.kt` – barra inferior com as 5 abas (Hoje, Áreas, Dinheiro, Insights, Ajustes)
+- `ui/AppNav.kt` – barra inferior com as 5 abas (Hoje, Áreas, Dinheiro, Mente, Progresso)
+- `ui/reading/` – Leitura (dentro da aba Mente): estante, cronômetro com modo foco, metas, aprendizados e conquistas; a lógica fica em `data/Reading.kt`
 - `ui/CatalogScreen.kt` – catálogo interno com todos os componentes nos dois temas (Ajustes › Catálogo de componentes)
 - `data/` – banco, cálculo de sequência e backup JSON
 - `app/src/test/` – testes de unidade
