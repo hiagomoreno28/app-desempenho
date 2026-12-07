@@ -69,6 +69,11 @@ import com.hiago.desempenho.ui.mind.BreathTab
 import com.hiago.desempenho.ui.mind.GratitudeTab
 import com.hiago.desempenho.ui.mind.MindTodayCard
 import com.hiago.desempenho.ui.mind.MoodTab
+import com.hiago.desempenho.ui.prod.FocusSummary
+import com.hiago.desempenho.ui.prod.PomodoroScreen
+import com.hiago.desempenho.ui.prod.TasksScreen
+import com.hiago.desempenho.ui.prod.TasksTodayCard
+import com.hiago.desempenho.ui.prod.WeekPlanCard
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
@@ -89,6 +94,8 @@ private object Route {
     const val SETTINGS = "ajustes"
     const val FOCUS = "leitura-foco"
     const val BODY = "corpo"
+    const val TASKS = "tarefas"
+    const val POMODORO = "pomodoro"
     fun breath(kind: BreathKind, minutes: Int) = "respirar:${kind.name}:$minutes"
     fun book(id: Long) = "livro:$id"
     fun detail(id: Long) = "detalhe:$id"
@@ -139,6 +146,23 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             val kind = BreathKind.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: BreathKind.Meditation
             val minutes = parts.getOrNull(2)?.toIntOrNull()?.coerceIn(1, 120) ?: 5
             BreathScreen(kind, minutes, state.today, onSave = vm::saveBreath, onClose = ::pop)
+            return
+        }
+        route == Route.TASKS || route == Route.POMODORO -> {
+            val msg by vm.message.collectAsStateWithLifecycle()
+            LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
+            if (route == Route.TASKS) {
+                TasksScreen(
+                    state, vm, snackbar,
+                    onFocus = { t ->
+                        if (t != null && prefs.focusTimer.value == null) vm.startFocus(prefs.focusMinutes, t.areaId, t.id)
+                        push(Route.POMODORO)
+                    },
+                    onBack = ::pop,
+                )
+            } else {
+                PomodoroScreen(state, prefs, vm, snackbar, onBack = ::pop)
+            }
             return
         }
         route == Route.BODY -> {
@@ -332,6 +356,15 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onControl = { diaryTab = DiaryTab.Controle; mindSection = MindSection.Diario; tab = Tab.Diario },
                 readingCard = readingCard,
                 bodyCard = bodyCard,
+                tasksCard = {
+                    TasksTodayCard(
+                        state = state,
+                        prefs = prefs,
+                        onToggle = { vm.toggleTask(it) },
+                        onOpen = { push(Route.TASKS) },
+                        onFocus = { push(Route.POMODORO) },
+                    )
+                },
                 mindCard = {
                     MindTodayCard(
                         state = state,
@@ -349,6 +382,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onManage = { push(Route.AREAS_ITEMS) },
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
+                focus = { FocusSummary(state) },
             )
             Tab.Dinheiro -> MoneyScreen(
                 state = state,
@@ -393,7 +427,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     )
                 },
             )
-            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly)
+            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly, weekPlan = { WeekPlanCard(state, vm) })
         }
     }
 }

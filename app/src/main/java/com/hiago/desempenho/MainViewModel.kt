@@ -47,6 +47,10 @@ import com.hiago.desempenho.data.WaterDay
 import com.hiago.desempenho.data.BreathSession
 import com.hiago.desempenho.data.Gratitude
 import com.hiago.desempenho.data.MoodLog
+import com.hiago.desempenho.data.Pomodoro
+import com.hiago.desempenho.data.Project
+import com.hiago.desempenho.data.Task
+import com.hiago.desempenho.data.WeekPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -104,7 +108,17 @@ data class AppState(
     val gratitude: List<Gratitude> = emptyList(),
     /** Meditação e respiração, da mais nova para a mais antiga. */
     val breath: List<BreathSession> = emptyList(),
+    /** Projetos: abertos primeiro, na ordem. */
+    val projects: List<Project> = emptyList(),
+    val tasks: List<Task> = emptyList(),
+    /** Pomodoros, do mais novo para o mais antigo. */
+    val pomodoros: List<Pomodoro> = emptyList(),
+    val weekPlans: List<WeekPlan> = emptyList(),
 ) {
+    fun project(id: Long?): Project? = id?.let { p -> projects.firstOrNull { it.id == p } }
+    fun task(id: Long?): Task? = id?.let { t -> tasks.firstOrNull { it.id == t } }
+    fun weekPlan(weekStart: Long): WeekPlan? = weekPlans.firstOrNull { it.weekStart == weekStart }
+
     fun moodOn(day: Long): MoodLog? = moods.firstOrNull { it.day == day }
     fun gratitudeOn(day: Long): List<Gratitude> = gratitude.filter { it.day == day }
 
@@ -187,8 +201,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), moods = m, gratitude = g, breath = b)
     }
 
-    /** Corpo e Mente juntos (o combine aceita no máximo 5 fluxos). */
-    private val lifeFlow = combine(bodyFlow, mindFlow) { b, m -> b.copy(moods = m.moods, gratitude = m.gratitude, breath = m.breath) }
+    private val prodFlow = combine(dao.projects(), dao.tasks(), dao.pomodoros(), dao.weekPlans()) { p, t, po, w ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), projects = p, tasks = t, pomodoros = po, weekPlans = w)
+    }
+
+    /** Corpo, Mente e Produtividade juntos (o combine aceita no máximo 5 fluxos). */
+    private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow) { b, m, p ->
+        b.copy(
+            moods = m.moods, gratitude = m.gratitude, breath = m.breath,
+            projects = p.projects, tasks = p.tasks, pomodoros = p.pomodoros, weekPlans = p.weekPlans,
+        )
+    }
 
     private val real = combine(
         combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
@@ -204,7 +227,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             reviews = st.reviews, favorites = st.favorites, control = st.control, weekly = st.weekly,
             books = rd.books, sessions = rd.sessions, bookNotes = rd.bookNotes,
             water = bd.water, sleep = bd.sleep, fasts = bd.fasts, photos = bd.photos,
-            moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath), demo = false)
+            moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath,
+            projects = bd.projects, tasks = bd.tasks, pomodoros = bd.pomodoros, weekPlans = bd.weekPlans), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -240,6 +264,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         moods = c.moods.sortedByDescending { it.day },
         gratitude = c.gratitude.sortedWith(compareByDescending<Gratitude> { it.day }.thenByDescending { it.id }),
         breath = c.breath.sortedWith(compareByDescending<BreathSession> { it.day }.thenByDescending { it.id }),
+        projects = c.projects.sortedWith(compareBy({ it.done }, { it.position }, { it.id })),
+        tasks = c.tasks,
+        pomodoros = c.pomodoros.sortedWith(compareByDescending<Pomodoro> { it.day }.thenByDescending { it.id }),
+        weekPlans = c.weekPlans,
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -915,6 +943,124 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteBreath(b.id) }
     }
 
+    // ---------- produtividade ----------
+
+    fun saveTask(t: Task) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = t.copy(title = t.title.trim(), note = t.note.trim())
+            if (clean.title.isEmpty()) return@launch
+            dao.upsertTask(if (clean.id == 0L) clean.copy(createdDay = today.value) else clean)
+        }
+    }
+
+    fun toggleTask(t: Task, onPrev: (Task) -> Unit = {}) {
+        if (locked()) return
+        onPrev(t)
+        viewModelScope.launch { dao.upsertTask(t.copy(doneDay = if (t.done) null else today.value)) }
+    }
+
+    fun restoreTask(t: Task) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertTask(t) }
+    }
+
+    fun deleteTask(t: Task) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.detachPomodoros(t.id)
+                dao.deleteTask(t.id)
+            }
+        }
+    }
+
+    fun saveProject(p: Project) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = p.copy(name = p.name.trim(), note = p.note.trim())
+            if (clean.name.isEmpty()) return@launch
+            dao.upsertProject(if (clean.id == 0L) clean.copy(position = dao.nextProjectPosition()) else clean)
+        }
+    }
+
+    /** Apaga o projeto; as tarefas dele continuam, soltas. */
+    fun deleteProject(p: Project) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.detachTasks(p.id)
+                dao.deleteProject(p.id)
+            }
+        }
+    }
+
+    /** Salva o plano da semana e marca as tarefas escolhidas para ela (as desmarcadas saem). */
+    fun saveWeekPlan(plan: WeekPlan, taskIds: Set<Long>) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                if (plan.priorities.isEmpty() && plan.note.isBlank()) dao.deleteWeekPlan(plan.weekStart)
+                else dao.upsertWeekPlan(plan.copy(focus = plan.priorities.take(3).joinToString("\n"), note = plan.note.trim()))
+                val changed = state.value.tasks.mapNotNull { t ->
+                    val want = t.id in taskIds
+                    when {
+                        want && t.weekStart != plan.weekStart -> t.copy(weekStart = plan.weekStart)
+                        !want && t.weekStart == plan.weekStart -> t.copy(weekStart = null)
+                        else -> null
+                    }
+                }
+                if (changed.isNotEmpty()) dao.upsertTasks(changed)
+            }
+            _message.value = "Semana planejada."
+        }
+    }
+
+    // pomodoro: fica nas preferências para continuar com o app fechado
+
+    fun startFocus(minutes: Int, areaId: Long?, taskId: Long?, isBreak: Boolean = false) {
+        if (locked()) return
+        val t = Prefs.FocusTimer(System.currentTimeMillis(), minutes, areaId, taskId, isBreak = isBreak)
+        prefs.setFocusTimer(t)
+        Reminders.scheduleFocus(getApplication(), t)
+    }
+
+    fun pauseFocus() {
+        val t = prefs.focusTimer.value ?: return
+        val now = System.currentTimeMillis()
+        val n = if (t.running) t.copy(pausedLeftMs = t.leftMs(now))
+        else t.copy(startedAt = now - (t.minutes * 60_000L - (t.pausedLeftMs ?: 0)), pausedLeftMs = null)
+        prefs.setFocusTimer(n)
+        Reminders.scheduleFocus(getApplication(), n)
+    }
+
+    fun setFocusArea(areaId: Long?, taskId: Long?) {
+        val t = prefs.focusTimer.value ?: return
+        prefs.setFocusTimer(t.copy(areaId = areaId, taskId = taskId))
+    }
+
+    /**
+     * Encerra o pomodoro: grava os minutos feitos (o tempo todo se terminou, o parcial a partir de
+     * 1 min se parou antes). Pausas não gravam nada.
+     */
+    fun finishFocus() {
+        val t = prefs.focusTimer.value ?: return
+        prefs.setFocusTimer(null)
+        Reminders.scheduleFocus(getApplication(), null)
+        if (t.isBreak || locked()) return
+        val doneMin = ((t.minutes * 60_000L - t.leftMs(System.currentTimeMillis())) / 60_000L).toInt()
+        if (doneMin < 1) return
+        viewModelScope.launch {
+            dao.upsertPomodoro(Pomodoro(day = today.value, minutes = doneMin, areaId = t.areaId, taskId = t.taskId, startedAt = t.startedAt))
+        }
+        _message.value = "🍅 $doneMin min de foco registrados."
+    }
+
+    fun deletePomodoro(p: Pomodoro) {
+        if (locked()) return
+        viewModelScope.launch { dao.deletePomodoro(p.id) }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -943,6 +1089,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     moods = dao.allMoodsOnce(),
                     gratitude = dao.allGratitudeOnce(),
                     breath = dao.allBreathOnce(),
+                    projects = dao.allProjectsOnce(),
+                    tasks = dao.allTasksOnce(),
+                    pomodoros = dao.allPomodorosOnce(),
+                    weekPlans = dao.allWeekPlansOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -1051,6 +1201,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertMoods(c.moods)
                         dao.insertGratitude(c.gratitude)
                         dao.insertBreath(c.breath)
+                    }
+                    // backup sem a parte de produtividade (versões antigas) não apaga tarefas e pomodoros
+                    if (c.hasProd) {
+                        dao.deleteAllProjects()
+                        dao.deleteAllTasks()
+                        dao.deleteAllPomodoros()
+                        dao.deleteAllWeekPlans()
+                        dao.insertProjects(c.projects)
+                        dao.insertTasks(c.tasks)
+                        dao.insertPomodoros(c.pomodoros)
+                        dao.insertWeekPlans(c.weekPlans)
                     }
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)
