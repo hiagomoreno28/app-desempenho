@@ -80,7 +80,7 @@ internal fun NumberField(value: String, onChange: (String) -> Unit, label: Strin
 }
 
 @Composable
-private fun SaveRow(onDelete: (() -> Unit)?, enabled: Boolean, onSave: () -> Unit, saveText: String = "Salvar") {
+private fun SaveRow(onDelete: (() -> Unit)?, enabled: Boolean, saveText: String = "Salvar", onSave: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (onDelete != null) {
             TextButton(onClick = onDelete) { Text("Apagar", color = MaterialTheme.colorScheme.error) }
