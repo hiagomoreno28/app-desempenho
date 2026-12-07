@@ -272,6 +272,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onSettings = { push(Route.SETTINGS) },
                 onToggleFavorite = vm::toggleFavorite,
                 onSaveReview = vm::saveReview,
+                onSaveControl = vm::saveControl,
+                onDeleteControl = vm::deleteControl,
                 modifier = m,
                 tab = diaryTab,
                 onTab = { diaryTab = it },

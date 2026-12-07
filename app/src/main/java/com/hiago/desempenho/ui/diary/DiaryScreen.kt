@@ -27,6 +27,9 @@ import com.hiago.desempenho.ui.stoic.QuoteCard
 import com.hiago.desempenho.ui.stoic.ReviewSheet
 import com.hiago.desempenho.ui.stoic.ReviewsList
 import com.hiago.desempenho.data.Review
+import com.hiago.desempenho.data.ControlNote
+import com.hiago.desempenho.ui.stoic.ControlList
+import com.hiago.desempenho.ui.stoic.ControlSheet
 import com.hiago.desempenho.data.ReviewKind
 import androidx.compose.runtime.remember
 
@@ -43,11 +46,14 @@ fun DiaryScreen(
     onSettings: () -> Unit,
     onToggleFavorite: (Int) -> Unit,
     onSaveReview: (Review) -> Unit,
+    onSaveControl: (ControlNote) -> Unit,
+    onDeleteControl: (ControlNote) -> Unit,
     modifier: Modifier = Modifier,
     tab: DiaryTab = DiaryTab.Revisoes,
     onTab: (DiaryTab) -> Unit = {},
 ) {
     var open by remember { mutableStateOf<Review?>(null) }
+    var control by remember { mutableStateOf<ControlNote?>(null) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
@@ -71,10 +77,10 @@ fun DiaryScreen(
             } else {
                 ReviewsList(state.reviews, state.today) { open = it }
             }
-            DiaryTab.Controle -> EmptyState(
-                emoji = "⚖️",
-                title = "Dicotomia do controle",
-                text = "Anote o que te incomoda e separe o que depende de você do que não depende.",
+            DiaryTab.Controle -> ControlList(
+                state.control,
+                onNew = { control = ControlNote(day = state.today, text = "") },
+                onOpen = { control = it },
             )
             DiaryTab.Frases -> {
                 val favs = state.favorites.mapNotNull { Stoic.quote(it.quoteId) }
@@ -94,6 +100,14 @@ fun DiaryScreen(
                 text = "A grade com as semanas da sua vida: as que passaram e as que ainda vêm.",
             )
         }
+    }
+    control?.let { c ->
+        ControlSheet(
+            initial = c,
+            onSave = onSaveControl,
+            onDelete = if (c.id != 0L) onDeleteControl else null,
+            onDismiss = { control = null },
+        )
     }
     open?.let { r ->
         ReviewSheet(
