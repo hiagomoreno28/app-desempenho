@@ -38,6 +38,12 @@ import com.hiago.desempenho.data.BookStatus
 import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.ReadingSession
 import com.hiago.desempenho.ui.reading.Covers
+import com.hiago.desempenho.ui.body.BodyPhotos
+import com.hiago.desempenho.data.BodyPhoto
+import com.hiago.desempenho.data.BodyReminders
+import com.hiago.desempenho.data.Fast
+import com.hiago.desempenho.data.SleepLog
+import com.hiago.desempenho.data.WaterDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,7 +87,19 @@ data class AppState(
     val sessions: List<ReadingSession> = emptyList(),
     /** Aprendizados, do mais novo para o mais antigo. */
     val bookNotes: List<BookNote> = emptyList(),
+    /** Água por dia (ml). */
+    val water: Map<Long, Int> = emptyMap(),
+    /** Noites de sono, da mais nova para a mais antiga. */
+    val sleep: List<SleepLog> = emptyList(),
+    /** Jejuns, do mais novo para o mais antigo. */
+    val fasts: List<Fast> = emptyList(),
+    /** Fotos de progresso, da mais nova para a mais antiga. */
+    val photos: List<BodyPhoto> = emptyList(),
 ) {
+    val runningFast: Fast? get() = fasts.firstOrNull { it.running }
+    fun waterOn(day: Long): Int = water[day] ?: 0
+    fun sleepOn(day: Long): SleepLog? = sleep.firstOrNull { it.day == day }
+
     fun book(id: Long?): Book? = id?.let { b -> books.firstOrNull { it.id == b } }
 
     fun review(day: Long, kind: ReviewKind): Review? = reviews.firstOrNull { it.day == day && it.kind == kind }
@@ -149,6 +167,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), books = b, sessions = s, bookNotes = n)
     }
 
+    private val bodyFlow = combine(dao.water(), dao.sleep(), dao.fasts(), dao.photos()) { w, s, f, p ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), water = w, sleep = s, fasts = f, photos = p)
+    }
+
     private val real = combine(
         combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
             t to Backup.Content(areas, items, entries, notes)
@@ -156,11 +178,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         moneyFlow,
         stoicFlow,
         readingFlow,
-    ) { (t, c), m, st, rd ->
+        bodyFlow,
+    ) { (t, c), m, st, rd, bd ->
         build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth,
             accounts = m.accounts, balances = m.balances,
             reviews = st.reviews, favorites = st.favorites, control = st.control, weekly = st.weekly,
-            books = rd.books, sessions = rd.sessions, bookNotes = rd.bookNotes), demo = false)
+            books = rd.books, sessions = rd.sessions, bookNotes = rd.bookNotes,
+            water = bd.water, sleep = bd.sleep, fasts = bd.fasts, photos = bd.photos), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -189,6 +213,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         books = c.books.sortedWith(compareBy({ it.position }, { it.id })),
         sessions = c.sessions.sortedWith(compareByDescending<ReadingSession> { it.day }.thenByDescending { it.id }),
         bookNotes = c.bookNotes.sortedWith(compareByDescending<BookNote> { it.day }.thenByDescending { it.id }),
+        water = c.water.associate { it.day to it.ml },
+        sleep = c.sleep.sortedByDescending { it.day },
+        fasts = c.fasts.sortedByDescending { it.startAt },
+        photos = c.photos.sortedWith(compareByDescending<BodyPhoto> { it.day }.thenByDescending { it.id }),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -736,6 +764,99 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = "Sessão salva: ${Reading.duration(seconds)}" + if (pages > 0) ", $pages páginas." else "."
     }
 
+    // ---------- corpo ----------
+
+    /** Soma (ou tira) água do dia; nunca fica negativo. */
+    fun addWater(deltaMl: Int, day: Long = today.value) = setWater(day, state.value.waterOn(day) + deltaMl)
+
+    fun setWater(day: Long, ml: Int) {
+        if (!guard(day)) return
+        viewModelScope.launch {
+            val v = ml.coerceIn(0, 20_000)
+            if (v == 0) dao.deleteWater(day) else dao.upsertWater(WaterDay(day, v))
+        }
+    }
+
+    fun saveSleep(log: SleepLog) {
+        if (!guard(log.day)) return
+        viewModelScope.launch { dao.upsertSleep(log) }
+    }
+
+    fun deleteSleep(day: Long) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteSleep(day) }
+    }
+
+    /** Começa um jejum (se não houver outro em andamento). [startAt] pode ser no passado. */
+    fun startFast(startAt: Long, goalHours: Int) {
+        if (locked()) return
+        viewModelScope.launch {
+            if (dao.runningFast() != null) return@launch
+            dao.upsertFast(Fast(startAt = startAt.coerceAtMost(System.currentTimeMillis()), goalHours = goalHours))
+            Reminders.scheduleFast(getApplication(), dao.runningFast())
+        }
+    }
+
+    fun endFast() {
+        if (locked()) return
+        viewModelScope.launch {
+            val f = dao.runningFast() ?: return@launch
+            val now = System.currentTimeMillis()
+            dao.upsertFast(f.copy(endAt = now))
+            Reminders.scheduleFast(getApplication(), null)
+            val h = f.elapsedMs(now) / 3_600_000
+            _message.value = if (f.reached(now)) "Jejum de ${h}h concluído ✓" else "Jejum encerrado com ${h}h."
+        }
+    }
+
+    fun saveFast(f: Fast) {
+        if (locked()) return
+        viewModelScope.launch {
+            dao.upsertFast(f)
+            Reminders.scheduleFast(getApplication(), dao.runningFast())
+        }
+    }
+
+    fun deleteFast(f: Fast) {
+        if (locked()) return
+        viewModelScope.launch {
+            dao.deleteFast(f.id)
+            Reminders.scheduleFast(getApplication(), dao.runningFast())
+        }
+    }
+
+    /** Copia a foto escolhida (ou tirada) para a pasta do app, reduzida, e registra no dia. */
+    fun addPhoto(uri: Uri, day: Long = today.value) {
+        if (locked()) return
+        viewModelScope.launch {
+            val file = BodyPhotos.import(getApplication(), uri)
+            if (file == null) {
+                _message.value = "Não deu para abrir a foto."
+                return@launch
+            }
+            dao.insertPhoto(BodyPhoto(day = day, file = file))
+            _message.value = "Foto guardada no celular."
+        }
+    }
+
+    fun savePhoto(p: BodyPhoto) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertPhoto(p.copy(note = p.note.trim())) }
+    }
+
+    fun deletePhoto(p: BodyPhoto) {
+        if (locked()) return
+        viewModelScope.launch {
+            dao.deletePhoto(p.id)
+            BodyPhotos.delete(getApplication(), p.file)
+        }
+    }
+
+    fun setBodyReminders(r: BodyReminders) {
+        prefs.setBodyReminders(r)
+        Reminders.rescheduleAll(getApplication())
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -757,6 +878,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     sessions = dao.allSessionsOnce(),
                     bookNotes = dao.allBookNotesOnce(),
                     readingGoals = prefs.readingGoals.value,
+                    water = dao.allWaterOnce(),
+                    sleep = dao.allSleepOnce(),
+                    fasts = dao.allFastsOnce(),
+                    bodyGoals = prefs.bodyGoals.value,
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -848,7 +973,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertSessions(c.sessions)
                         dao.insertBookNotes(c.bookNotes)
                     }
+                    // backup sem a parte do Corpo (versões antigas) não apaga água, sono e jejuns
+                    if (c.hasBody) {
+                        dao.deleteAllWater()
+                        dao.deleteAllSleep()
+                        dao.deleteAllFasts()
+                        dao.insertWater(c.water)
+                        dao.insertSleep(c.sleep)
+                        dao.insertFasts(c.fasts)
+                    }
                 }
+                c.bodyGoals?.let(prefs::setBodyGoals)
+                if (c.hasBody) Reminders.scheduleFast(getApplication(), dao.runningFast())
                 c.readingGoals?.let(prefs::setReadingGoals)
                 if (c.hasReading) prefs.setReadingTimer(null)
                 prefs.setOnboarded()

@@ -131,6 +131,8 @@ fun TodayScreen(
     onControl: (() -> Unit)? = null,
     /** Cartão da leitura (meta do dia e cronômetro); null = não mostra. */
     readingCard: (@Composable () -> Unit)? = null,
+    /** Cartão do Corpo (água, sono e jejum); null = não mostra. */
+    bodyCard: (@Composable () -> Unit)? = null,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -255,6 +257,7 @@ fun TodayScreen(
                     onOpen = { sheet = Sheet.StoicReview(it) },
                 )
             }
+            if (bodyCard != null) item(key = "corpo") { bodyCard() }
             if (readingCard != null) item(key = "leitura") { readingCard() }
         }
         if (day != state.today) {

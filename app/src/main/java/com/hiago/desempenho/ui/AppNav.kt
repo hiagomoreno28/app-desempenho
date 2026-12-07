@@ -60,6 +60,8 @@ import com.hiago.desempenho.ui.reading.FocusScreen
 import com.hiago.desempenho.ui.reading.ReadingContent
 import com.hiago.desempenho.ui.reading.ReadingTab
 import com.hiago.desempenho.ui.reading.ReadingTodayCard
+import com.hiago.desempenho.ui.body.BodyScreen
+import com.hiago.desempenho.ui.body.BodyTodayCard
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
@@ -79,6 +81,7 @@ private object Route {
     const val MONEY_LIST = "lancamentos"
     const val SETTINGS = "ajustes"
     const val FOCUS = "leitura-foco"
+    const val BODY = "corpo"
     fun book(id: Long) = "livro:$id"
     fun detail(id: Long) = "detalhe:$id"
     fun edit(id: Long) = "editar:$id"
@@ -121,6 +124,12 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             val msg by vm.message.collectAsStateWithLifecycle()
             LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
             FocusScreen(state, prefs, vm, onBack = ::pop)
+            return
+        }
+        route == Route.BODY -> {
+            val msg by vm.message.collectAsStateWithLifecycle()
+            LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
+            BodyScreen(state, prefs, vm, snackbar, onBack = ::pop)
             return
         }
         Route.idOf(route, "livro") != null -> {
@@ -251,6 +260,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
     val birth by prefs.birth.collectAsStateWithLifecycle()
     val readingTimer by prefs.readingTimer.collectAsStateWithLifecycle()
+    val bodyOnToday by prefs.bodyOnToday.collectAsStateWithLifecycle()
+    val bodyGoals by prefs.bodyGoals.collectAsStateWithLifecycle()
     Scaffold(
         topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -282,6 +293,16 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 )
             }
         }
+        val bodyCard: (@Composable () -> Unit)? = if (!bodyOnToday) null else {
+            {
+                BodyTodayCard(
+                    state = state,
+                    goals = bodyGoals,
+                    onAddCup = { vm.addWater(bodyGoals.cupMl) },
+                    onOpen = { push(Route.BODY) },
+                )
+            }
+        }
         when (tab) {
             Tab.Hoje -> TodayScreen(
                 state = state,
@@ -295,6 +316,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onSettings = { push(Route.SETTINGS) },
                 onControl = { diaryTab = DiaryTab.Controle; mindSection = MindSection.Diario; tab = Tab.Diario },
                 readingCard = readingCard,
+                bodyCard = bodyCard,
             )
             Tab.Areas -> AreasScreen(
                 state = state.withMoney,

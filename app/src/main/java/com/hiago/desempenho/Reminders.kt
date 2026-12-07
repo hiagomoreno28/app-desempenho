@@ -1,0 +1,176 @@
+package com.hiago.desempenho
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.hiago.desempenho.data.Body
+import com.hiago.desempenho.data.Fast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * Lembretes locais (água, hora de dormir e fim do jejum), pelo AlarmManager sem horário exato:
+ * o Android pode atrasar alguns minutos para poupar bateria, o que basta aqui. Cada lembrete
+ * agenda o próximo quando dispara; o boot e a atualização do app reagendam tudo.
+ */
+object Reminders {
+    private const val CHANNEL = "lembretes"
+    const val WATER = "agua"
+    const val SLEEP = "sono"
+    const val FAST = "jejum"
+    private const val EXTRA_KIND = "tipo"
+
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; else -> 103 }
+
+    fun canNotify(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun pending(context: Context, kind: String): PendingIntent {
+        val i = Intent(context, ReminderReceiver::class.java).putExtra(EXTRA_KIND, kind).setAction("lembrete.$kind")
+        return PendingIntent.getBroadcast(context, codeOf(kind), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun at(context: Context, kind: String, time: LocalDateTime) {
+        val ms = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pending(context, kind))
+    }
+
+    private fun cancel(context: Context, kind: String) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(pending(context, kind))
+    }
+
+    /** Agenda (ou cancela) o lembrete de água conforme os ajustes. */
+    fun scheduleWater(context: Context) {
+        val r = (context.applicationContext as DesempenhoApp).prefs.bodyReminders.value
+        if (!r.water) cancel(context, WATER) else at(context, WATER, Body.nextWater(LocalDateTime.now(), r.waterEvery, r.waterFrom, r.waterTo))
+    }
+
+    fun scheduleSleep(context: Context) {
+        val r = (context.applicationContext as DesempenhoApp).prefs.bodyReminders.value
+        if (!r.sleep) cancel(context, SLEEP) else at(context, SLEEP, Body.nextDaily(LocalDateTime.now(), r.sleepAt))
+    }
+
+    /** Avisa quando o jejum em andamento chegar na meta (null = nenhum jejum: cancela). */
+    fun scheduleFast(context: Context, fast: Fast?) {
+        val r = (context.applicationContext as DesempenhoApp).prefs.bodyReminders.value
+        val end = fast?.takeIf { it.running && it.goalHours > 0 }?.let { it.startAt + it.goalMs }
+        if (!r.fastEnd || end == null || end <= System.currentTimeMillis()) {
+            cancel(context, FAST)
+            return
+        }
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, pending(context, FAST))
+    }
+
+    /** Reagenda tudo (boot, atualização do app, ajustes mudados). */
+    fun rescheduleAll(context: Context) {
+        scheduleWater(context)
+        scheduleSleep(context)
+        val dao = (context.applicationContext as DesempenhoApp).db.dao()
+        CoroutineScope(Dispatchers.IO).launch { scheduleFast(context, dao.runningFast()) }
+    }
+
+    private fun ensureChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Lembretes", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Água, hora de dormir e fim do jejum"
+                },
+            )
+        }
+    }
+
+    fun notify(context: Context, kind: String, title: String, text: String) {
+        if (!canNotify(context)) return
+        ensureChannel(context)
+        val open = PendingIntent.getActivity(
+            context, codeOf(kind),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(codeOf(kind), n)
+        } catch (_: SecurityException) {
+            // permissão retirada nos ajustes do Android: segue sem avisar
+        }
+    }
+
+    internal fun kindOf(intent: Intent): String? = intent.getStringExtra(EXTRA_KIND)
+}
+
+/** Recebe os alarmes dos lembretes, o boot e a atualização do app. */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                Reminders.rescheduleAll(context)
+                return
+            }
+        }
+        val app = context.applicationContext as DesempenhoApp
+        when (Reminders.kindOf(intent)) {
+            Reminders.WATER -> {
+                val result = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val goal = app.prefs.bodyGoals.value
+                        val drank = app.db.dao().waterOn(LocalDate.now().toEpochDay())?.ml ?: 0
+                        // meta batida: não incomoda
+                        if (goal.waterMl <= 0 || drank < goal.waterMl) {
+                            Reminders.notify(
+                                context, Reminders.WATER, "Hora de beber água 💧",
+                                if (goal.waterMl > 0) "${Body.water(drank)} de ${Body.water(goal.waterMl)} hoje." else "Um copo agora?",
+                            )
+                        }
+                        Reminders.scheduleWater(context)
+                    } finally {
+                        result.finish()
+                    }
+                }
+            }
+            Reminders.SLEEP -> {
+                Reminders.notify(context, Reminders.SLEEP, "Hora de desacelerar 🌙", "Telas de lado: a noite de sono começa agora.")
+                Reminders.scheduleSleep(context)
+            }
+            Reminders.FAST -> {
+                val result = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val f = app.db.dao().runningFast()
+                        if (f != null && f.reached(System.currentTimeMillis())) {
+                            Reminders.notify(context, Reminders.FAST, "Jejum de ${f.goalHours}h concluído ✓", "Encerre no app quando fizer a refeição.")
+                        } else if (f != null) {
+                            Reminders.scheduleFast(context, f)
+                        }
+                    } finally {
+                        result.finish()
+                    }
+                }
+            }
+        }
+    }
+}
