@@ -67,6 +67,31 @@ object Stoic {
         Quote(40, "Perde-se a vida adiando-a.", SE, "Cartas a Lucílio 1", C),
     )
 
+    /** Área dos desafios de desconforto voluntário. */
+    const val DISCIPLINE_AREA = "Disciplina"
+
+    data class Challenge(val name: String, val icon: String, val text: String, val frequency: Frequency, val timesPerWeek: Int = 0, val period: DayPeriod = DayPeriod.Anytime)
+
+    /** Desafios de desconforto voluntário que viram hábitos (Sim/não) na área Disciplina. */
+    val challenges: List<Challenge> = listOf(
+        Challenge("Banho frio", "🧊", "Todo dia, de manhã", Frequency.Daily, period = DayPeriod.Morning),
+        Challenge("Manhã sem redes", "📵", "Nada de redes até o meio-dia", Frequency.Daily, period = DayPeriod.Morning),
+        Challenge("Jejum de 16 h", "⏳", "1 vez por semana", Frequency.TimesPerWeek, timesPerWeek = 1),
+        Challenge("Dia sem gastar", "🪙", "1 vez por semana, nada fora do essencial", Frequency.TimesPerWeek, timesPerWeek = 1),
+        Challenge("Dia sem açúcar", "🚫", "2 vezes por semana", Frequency.TimesPerWeek, timesPerWeek = 2),
+        Challenge("Caminhar sem fone", "🚶", "3 vezes por semana, só com os próprios pensamentos", Frequency.TimesPerWeek, timesPerWeek = 3),
+    )
+
+    /** Itens Sim/não dos desafios escolhidos, já na área [areaId]. */
+    fun challengeItems(names: Collection<String>, areaId: Long, today: Long, startPosition: Int): List<Item> =
+        challenges.filter { it.name in names }.mapIndexed { i, c ->
+            Item(
+                areaId = areaId, name = c.name, icon = c.icon, colorIndex = 6, type = ItemType.YesNo,
+                frequency = c.frequency, timesPerWeek = c.timesPerWeek, dayPeriod = c.period,
+                createdDay = today, position = startPosition + i,
+            )
+        }
+
     fun quote(id: Int): Quote? = quotes.firstOrNull { it.id == id }
 
     /** Virtude da semana: gira entre as quatro pela semana ISO do ano. */

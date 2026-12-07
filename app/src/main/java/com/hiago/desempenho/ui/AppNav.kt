@@ -129,6 +129,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     onCatalog = { push(Route.CATALOG) },
                     onAreasItems = { push(Route.AREAS_ITEMS) },
                     modifier = Modifier.fillMaxSize().padding(pad),
+                    existingItems = state.items.map { it.name }.toSet(),
+                    onAddChallenges = vm::addChallenges,
                 )
             }
             return

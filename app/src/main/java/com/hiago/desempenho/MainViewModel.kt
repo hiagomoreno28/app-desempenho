@@ -26,6 +26,7 @@ import com.hiago.desempenho.data.WealthSnapshot
 import com.hiago.desempenho.data.MoneyAccount
 import com.hiago.desempenho.data.AccountBalance
 import com.hiago.desempenho.data.Invest
+import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.data.ControlNote
 import com.hiago.desempenho.data.FavoriteQuote
 import com.hiago.desempenho.data.Review
@@ -537,6 +538,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- estoico ----------
+
+    /** Cria a área Disciplina (se faltar) com os desafios escolhidos que ainda não existem. */
+    fun addChallenges(names: Set<String>) {
+        if (locked() || names.isEmpty()) return
+        viewModelScope.launch {
+            val n = db.withTransaction {
+                val areas = dao.allAreasOnce()
+                val areaId = areas.firstOrNull { it.name == Stoic.DISCIPLINE_AREA }?.id
+                    ?: dao.insertArea(Area(name = Stoic.DISCIPLINE_AREA, icon = "🛡️", colorIndex = 6, position = (areas.maxOfOrNull { it.position } ?: -1) + 1))
+                val items = dao.allItemsOnce()
+                val have = items.filter { !it.archived }.map { it.name }.toSet()
+                val fresh = Stoic.challengeItems(names - have, areaId, today.value, (items.maxOfOrNull { it.position } ?: -1) + 1)
+                dao.insertItems(fresh)
+                fresh.size
+            }
+            _message.value = if (n == 0) "Esses desafios já estão em Hoje." else "$n desafio(s) em Hoje, na área Disciplina."
+        }
+    }
 
     fun toggleFavorite(quoteId: Int) {
         if (locked()) return

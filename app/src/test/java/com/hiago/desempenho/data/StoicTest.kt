@@ -46,4 +46,13 @@ class StoicTest {
         assertEquals(c.weekly, back.weekly)
         assertTrue(back.hasStoic)
     }
+
+    @Test fun desafiosViramHabitosNaArea() {
+        val items = Stoic.challengeItems(setOf("Banho frio", "Jejum de 16 h", "Inexistente"), areaId = 9, today = 100, startPosition = 5)
+        assertEquals(listOf("Banho frio", "Jejum de 16 h"), items.map { it.name })
+        assertTrue(items.all { it.areaId == 9L && it.type == ItemType.YesNo && it.createdDay == 100L })
+        assertEquals(Frequency.TimesPerWeek, items[1].frequency)
+        assertEquals(1, items[1].timesPerWeek)
+        assertEquals(listOf(5, 6), items.map { it.position })
+    }
 }

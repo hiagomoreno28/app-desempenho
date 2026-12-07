@@ -430,7 +430,10 @@ private interface RowActions {
 
 private fun LazyListScope.rows(list: List<Item>, state: AppState, day: Long, actions: RowActions) {
     items(list, key = { it.id }) { item ->
-        TodayRow(item, state.byDay(item.id), day, state.today, actions, Modifier.animateItem())
+        TodayRow(
+            item, state.byDay(item.id), day, state.today, actions, Modifier.animateItem(),
+            challenge = state.area(item.areaId)?.name == Stoic.DISCIPLINE_AREA,
+        )
     }
 }
 
@@ -442,6 +445,7 @@ private fun TodayRow(
     today: Long,
     actions: RowActions,
     modifier: Modifier = Modifier,
+    challenge: Boolean = false,
 ) {
     val color = itemColor(item)
     val entry = byDay[day]
@@ -479,7 +483,11 @@ private fun TodayRow(
                 color = color,
                 name = item.name,
                 support = Forja.label(entry) ?: ItemText.support(item, byDay, day, today),
-                badge = if (Forja.isFromForja(entry)) "FORJA" else null,
+                badge = when {
+                    Forja.isFromForja(entry) -> "FORJA"
+                    challenge -> "DESAFIO"
+                    else -> null
+                },
                 onOpen = { actions.open(item) },
                 onLongPress = { menu = true },
             ) {
