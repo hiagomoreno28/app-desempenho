@@ -48,6 +48,8 @@ fun DiaryScreen(
     onSaveReview: (Review) -> Unit,
     onSaveControl: (ControlNote) -> Unit,
     onDeleteControl: (ControlNote) -> Unit,
+    birth: Long?,
+    onBirth: (Long?) -> Unit,
     modifier: Modifier = Modifier,
     tab: DiaryTab = DiaryTab.Revisoes,
     onTab: (DiaryTab) -> Unit = {},
@@ -94,11 +96,7 @@ fun DiaryScreen(
                     favs.forEach { q -> QuoteCard(q, null, favorite = true, onToggle = { onToggleFavorite(q.id) }) }
                 }
             }
-            DiaryTab.Memento -> EmptyState(
-                emoji = "⏳",
-                title = "Memento mori",
-                text = "A grade com as semanas da sua vida: as que passaram e as que ainda vêm.",
-            )
+            DiaryTab.Memento -> com.hiago.desempenho.ui.stoic.MementoMori(birth, state.today, onBirth)
         }
     }
     control?.let { c ->

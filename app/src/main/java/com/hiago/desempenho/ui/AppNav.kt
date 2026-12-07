@@ -221,6 +221,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     }
 
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
+    val birth by prefs.birth.collectAsStateWithLifecycle()
     Scaffold(
         topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -276,6 +277,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onSaveReview = vm::saveReview,
                 onSaveControl = vm::saveControl,
                 onDeleteControl = vm::deleteControl,
+                birth = birth,
+                onBirth = prefs::setBirth,
                 modifier = m,
                 tab = diaryTab,
                 onTab = { diaryTab = it },

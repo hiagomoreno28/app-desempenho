@@ -106,6 +106,21 @@ object Stoic {
         return pool[Math.floorMod(day, pool.size.toLong()).toInt()]
     }
 
+    /** Grade do memento mori: anos completos, semana do ano de vida atual (0–51) e semanas vividas. */
+    data class Life(val years: Int, val weekOfYear: Int, val weeksLived: Long, val weeksTotal: Long) {
+        val weeksLeft: Long get() = maxOf(0L, weeksTotal - weeksLived)
+    }
+
+    fun life(birth: Long, today: Long, lifespan: Int = 80): Life? {
+        if (birth >= today) return null
+        val b = LocalDate.ofEpochDay(birth)
+        val t = LocalDate.ofEpochDay(today)
+        val years = java.time.Period.between(b, t).years
+        val lastBirthday = b.plusYears(years.toLong()).toEpochDay()
+        val week = ((today - lastBirthday) / 7).toInt().coerceIn(0, 51)
+        return Life(years, week, (today - birth) / 7, lifespan * 52L)
+    }
+
     /** Segunda-feira da semana do dia. */
     fun weekStart(day: Long): Long = LocalDate.ofEpochDay(day).with(DayOfWeek.MONDAY).toEpochDay()
 }

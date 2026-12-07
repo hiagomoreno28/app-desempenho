@@ -41,6 +41,15 @@ class Prefs(context: Context) {
     val accountsSeeded: Boolean get() = sp.getBoolean("caixinhas_ok", false)
     fun setAccountsSeeded() { sp.edit().putBoolean("caixinhas_ok", true).apply() }
 
+    /** Data de nascimento (epochDay) para o memento mori; fica só no celular. null = não informada. */
+    private val _birth = MutableStateFlow(sp.getLong("nascimento", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE })
+    val birth: StateFlow<Long?> = _birth.asStateFlow()
+
+    fun setBirth(day: Long?) {
+        sp.edit().apply { if (day == null) remove("nascimento") else putLong("nascimento", day) }.apply()
+        _birth.value = day
+    }
+
     /** Dia (epochDay) do último backup salvo; null = nunca. */
     private val _lastBackup = MutableStateFlow(sp.getLong("ultimo_backup", -1L).takeIf { it >= 0 })
     val lastBackup: StateFlow<Long?> = _lastBackup.asStateFlow()
