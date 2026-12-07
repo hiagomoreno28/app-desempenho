@@ -193,3 +193,23 @@ object Schema11 {
 
     val statements: List<String> = Schema10.statements + prod
 }
+
+/** SQL da versão 12: Estudo (flashcards, cursos, sessões de estudo e diário de idiomas). `SchemaTest` confere contra 12.json. */
+object Schema12 {
+    val study: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `decks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`colorIndex` INTEGER NOT NULL, `position` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `cards` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `deckId` INTEGER NOT NULL, " +
+            "`front` TEXT NOT NULL, `back` TEXT NOT NULL, `ease` REAL NOT NULL, `interval` INTEGER NOT NULL, `reps` INTEGER NOT NULL, " +
+            "`lapses` INTEGER NOT NULL, `dueDay` INTEGER NOT NULL, `createdDay` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `courses` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`platform` TEXT NOT NULL, `areaId` INTEGER, `totalHours` REAL NOT NULL, `status` TEXT NOT NULL, `startedDay` INTEGER, " +
+            "`finishedDay` INTEGER, `position` INTEGER NOT NULL, `note` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `study_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `courseId` INTEGER, " +
+            "`day` INTEGER NOT NULL, `minutes` INTEGER NOT NULL, `note` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `language_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `language` TEXT NOT NULL, " +
+            "`day` INTEGER NOT NULL, `text` TEXT NOT NULL, `words` TEXT NOT NULL, `minutes` INTEGER NOT NULL)",
+    )
+
+    val statements: List<String> = Schema11.statements + study
+}

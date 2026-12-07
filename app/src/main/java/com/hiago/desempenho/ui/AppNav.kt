@@ -74,6 +74,12 @@ import com.hiago.desempenho.ui.prod.PomodoroScreen
 import com.hiago.desempenho.ui.prod.TasksScreen
 import com.hiago.desempenho.ui.prod.TasksTodayCard
 import com.hiago.desempenho.ui.prod.WeekPlanCard
+import com.hiago.desempenho.ui.study.DeckScreen
+import com.hiago.desempenho.ui.study.ReviewScreen
+import com.hiago.desempenho.ui.study.StudyContent
+import com.hiago.desempenho.ui.study.StudyTab
+import com.hiago.desempenho.ui.study.StudyTodayCard
+import com.hiago.desempenho.data.Study
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
@@ -95,6 +101,9 @@ private object Route {
     const val FOCUS = "leitura-foco"
     const val BODY = "corpo"
     const val TASKS = "tarefas"
+    /** Revisão de flashcards: id do baralho, 0 = todos. */
+    fun review(deckId: Long?) = "revisar:${deckId ?: 0}"
+    fun deck(id: Long) = "baralho:$id"
     const val POMODORO = "pomodoro"
     fun breath(kind: BreathKind, minutes: Int) = "respirar:${kind.name}:$minutes"
     fun book(id: Long) = "livro:$id"
@@ -117,6 +126,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
     var mindSection by rememberSaveable { mutableStateOf(MindSection.Diario) }
     var readingTab by rememberSaveable { mutableStateOf(ReadingTab.Resumo) }
+    var studyTab by rememberSaveable { mutableStateOf(StudyTab.Flashcards) }
     // pilha simples: a tela de baixo volta quando a de cima fecha (ex.: Áreas e itens › Editor)
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     val route = stack.lastOrNull() ?: Route.NONE
@@ -146,6 +156,14 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             val kind = BreathKind.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: BreathKind.Meditation
             val minutes = parts.getOrNull(2)?.toIntOrNull()?.coerceIn(1, 120) ?: 5
             BreathScreen(kind, minutes, state.today, onSave = vm::saveBreath, onClose = ::pop)
+            return
+        }
+        Route.idOf(route, "revisar") != null -> {
+            ReviewScreen(state, vm, Route.idOf(route, "revisar")!!.takeIf { it > 0 }, onBack = ::pop)
+            return
+        }
+        Route.idOf(route, "baralho") != null -> {
+            DeckScreen(state, vm, Route.idOf(route, "baralho")!!, onReview = { push(Route.review(it)) }, onBack = ::pop)
             return
         }
         route == Route.TASKS || route == Route.POMODORO -> {
@@ -365,6 +383,15 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                         onFocus = { push(Route.POMODORO) },
                     )
                 },
+                studyCard = if (Study.due(state.cards, state.today).isEmpty()) null else {
+                    {
+                        StudyTodayCard(
+                            state = state,
+                            onReview = { push(Route.review(null)) },
+                            onOpen = { mindSection = MindSection.Estudo; studyTab = StudyTab.Flashcards; tab = Tab.Diario },
+                        )
+                    }
+                },
                 mindCard = {
                     MindTodayCard(
                         state = state,
@@ -414,6 +441,16 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                         DiaryTab.Respirar -> BreathTab(state, vm, onStart = { k, m -> push(Route.breath(k, m)) })
                         else -> {}
                     }
+                },
+                study = {
+                    StudyContent(
+                        state = state,
+                        vm = vm,
+                        tab = studyTab,
+                        onTab = { studyTab = it },
+                        onReview = { push(Route.review(it)) },
+                        onOpenDeck = { push(Route.deck(it)) },
+                    )
                 },
                 reading = {
                     ReadingContent(

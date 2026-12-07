@@ -36,6 +36,12 @@ import java.time.LocalDate
  *             "pomodoros": [ { "day": "2026-12-07", "minutes": 25, "area": 2, "task": 1 } ],
  *             "plans": [ { "week": "2026-12-07", "focus": "...", "note": "" } ] }
  *
+ *   "study": { "decks": [ { "id": 1, "name": "Inglês" } ],
+ *              "cards": [ { "deck": 1, "front": "...", "back": "...", "ease": 2.5, "interval": 6, "reps": 2, "due": "2026-12-13" } ],
+ *              "courses": [ { "id": 1, "name": "...", "totalHours": 40, "status": "Doing" } ],
+ *              "sessions": [ { "course": 1, "day": "2026-12-07", "minutes": 45 } ],
+ *              "languages": [ { "language": "Inglês", "day": "2026-12-07", "text": "...", "words": "...", "minutes": 20 } ] }
+ *
  * As fotos de progresso ficam só no celular e não entram no backup.
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
@@ -80,7 +86,14 @@ object Backup {
         val tasks: List<Task> = emptyList(),
         val pomodoros: List<Pomodoro> = emptyList(),
         val weekPlans: List<WeekPlan> = emptyList(),
+        val decks: List<Deck> = emptyList(),
+        val cards: List<Card> = emptyList(),
+        val courses: List<Course> = emptyList(),
+        val studySessions: List<StudySession> = emptyList(),
+        val languages: List<LanguageEntry> = emptyList(),
     ) {
+        val hasStudy: Boolean
+            get() = decks.isNotEmpty() || cards.isNotEmpty() || courses.isNotEmpty() || studySessions.isNotEmpty() || languages.isNotEmpty()
         val hasProd: Boolean get() = projects.isNotEmpty() || tasks.isNotEmpty() || pomodoros.isNotEmpty() || weekPlans.isNotEmpty()
         val hasMind: Boolean get() = moods.isNotEmpty() || gratitude.isNotEmpty() || breath.isNotEmpty()
         val hasBody: Boolean get() = water.isNotEmpty() || sleep.isNotEmpty() || fasts.isNotEmpty()
@@ -260,6 +273,7 @@ object Backup {
             .put("body", bodyJson(content))
             .put("mind", mindJson(content))
             .put("prod", prodJson(content))
+            .put("study", studyJson(content))
             .toString(2)
     }
 
@@ -335,6 +349,108 @@ object Backup {
             plans.put(JSONObject().put("week", day(w.weekStart)).put("focus", w.focus).put("note", w.note))
         }
         return JSONObject().put("projects", projects).put("tasks", tasks).put("pomodoros", pomodoros).put("plans", plans)
+    }
+
+    private fun studyJson(content: Content): JSONObject {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        fun dayOrNull(d: Long?): Any = d?.let(::day) ?: JSONObject.NULL
+        val decks = JSONArray()
+        content.decks.forEach { d -> decks.put(JSONObject().put("id", d.id).put("name", d.name).put("colorIndex", d.colorIndex).put("position", d.position)) }
+        val cards = JSONArray()
+        content.cards.sortedBy { it.id }.forEach { c ->
+            cards.put(
+                JSONObject().put("deck", c.deckId).put("front", c.front).put("back", c.back).put("ease", c.ease).put("interval", c.interval)
+                    .put("reps", c.reps).put("lapses", c.lapses).put("due", day(c.dueDay)).put("created", day(c.createdDay)),
+            )
+        }
+        val courses = JSONArray()
+        content.courses.forEach { c ->
+            courses.put(
+                JSONObject().put("id", c.id).put("name", c.name).put("platform", c.platform).put("area", c.areaId ?: JSONObject.NULL)
+                    .put("totalHours", c.totalHours).put("status", c.status.name).put("started", dayOrNull(c.startedDay))
+                    .put("finished", dayOrNull(c.finishedDay)).put("position", c.position).put("note", c.note),
+            )
+        }
+        val sessions = JSONArray()
+        content.studySessions.sortedWith(compareBy({ it.day }, { it.id })).forEach { s ->
+            sessions.put(JSONObject().put("course", s.courseId ?: JSONObject.NULL).put("day", day(s.day)).put("minutes", s.minutes).put("note", s.note))
+        }
+        val languages = JSONArray()
+        content.languages.sortedWith(compareBy({ it.day }, { it.id })).forEach { e ->
+            languages.put(
+                JSONObject().put("language", e.language).put("day", day(e.day)).put("text", e.text).put("words", e.words).put("minutes", e.minutes),
+            )
+        }
+        return JSONObject().put("decks", decks).put("cards", cards).put("courses", courses).put("sessions", sessions).put("languages", languages)
+    }
+
+    private class StudyPart(
+        val decks: List<Deck>, val cards: List<Card>, val courses: List<Course>,
+        val sessions: List<StudySession>, val languages: List<LanguageEntry>,
+    )
+
+    private fun readStudy(root: JSONObject, areaIds: Map<Long, Long>): StudyPart {
+        val st = root.optJSONObject("study") ?: JSONObject()
+        fun sarr(k: String) = st.optJSONArray(k) ?: JSONArray()
+        fun optDay(o: JSONObject, k: String) = if (!o.has(k) || o.isNull(k)) null else o.optString(k).takeIf { it.isNotEmpty() }?.let(::parseDay)
+        val today = LocalDate.now().toEpochDay()
+        val deckIds = mutableMapOf<Long, Long>()
+        val decks = mutableListOf<Deck>()
+        val dArr = sarr("decks")
+        for (i in 0 until dArr.length()) {
+            val o = dArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            deckIds[o.optLong("id", id)] = id
+            decks += Deck(id, o.optString("name").ifBlank { "Baralho ${i + 1}" }, o.optInt("colorIndex", 4).coerceIn(0, 7), o.optInt("position", i))
+        }
+        val cards = mutableListOf<Card>()
+        val cArr = sarr("cards")
+        for (i in 0 until cArr.length()) {
+            val o = cArr.getJSONObject(i)
+            val deck = optLong(o, "deck")?.let { deckIds[it] } ?: continue
+            val front = o.optString("front").trim()
+            if (front.isEmpty()) continue
+            cards += Card(
+                id = (cards.size + 1).toLong(), deckId = deck, front = front, back = o.optString("back"),
+                ease = o.optDouble("ease", 2.5).takeIf { !it.isNaN() }?.coerceIn(1.3, 5.0) ?: 2.5,
+                interval = o.optInt("interval", 0).coerceAtLeast(0), reps = o.optInt("reps", 0).coerceAtLeast(0),
+                lapses = o.optInt("lapses", 0).coerceAtLeast(0), dueDay = optDay(o, "due") ?: today, createdDay = optDay(o, "created") ?: today,
+            )
+        }
+        val courseIds = mutableMapOf<Long, Long>()
+        val courses = mutableListOf<Course>()
+        val coArr = sarr("courses")
+        for (i in 0 until coArr.length()) {
+            val o = coArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            courseIds[o.optLong("id", id)] = id
+            courses += Course(
+                id = id, name = o.optString("name").ifBlank { "Curso ${i + 1}" }, platform = o.optString("platform"),
+                areaId = optLong(o, "area")?.let { areaIds[it] }, totalHours = o.optDouble("totalHours", 0.0).takeIf { !it.isNaN() && it > 0 } ?: 0.0,
+                status = enumOr(o.optString("status"), CourseStatus.Doing), startedDay = optDay(o, "started"), finishedDay = optDay(o, "finished"),
+                position = o.optInt("position", i), note = o.optString("note"),
+            )
+        }
+        val sessions = mutableListOf<StudySession>()
+        val sArr = sarr("sessions")
+        for (i in 0 until sArr.length()) {
+            val o = sArr.getJSONObject(i)
+            val min = o.optInt("minutes", 0)
+            if (min <= 0) continue
+            sessions += StudySession((sessions.size + 1).toLong(), optLong(o, "course")?.let { courseIds[it] }, parseDay(o.optString("day")), min, o.optString("note"))
+        }
+        val languages = mutableListOf<LanguageEntry>()
+        val lArr = sarr("languages")
+        for (i in 0 until lArr.length()) {
+            val o = lArr.getJSONObject(i)
+            val lang = o.optString("language").trim()
+            if (lang.isEmpty()) continue
+            languages += LanguageEntry(
+                (languages.size + 1).toLong(), lang, parseDay(o.optString("day")), o.optString("text"), o.optString("words"),
+                o.optInt("minutes", 0).coerceAtLeast(0),
+            )
+        }
+        return StudyPart(decks, cards, courses, sessions, languages)
     }
 
     private class ProdPart(val projects: List<Project>, val tasks: List<Task>, val pomodoros: List<Pomodoro>, val plans: List<WeekPlan>)
@@ -800,6 +916,7 @@ object Backup {
         val body = readBody(root)
         val mind = readMind(root)
         val prod = readProd(root, areaIds)
+        val study = readStudy(root, areaIds)
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
@@ -810,6 +927,7 @@ object Backup {
             water = body.water, sleep = body.sleep, fasts = body.fasts, bodyGoals = body.goals,
             moods = mind.moods, gratitude = mind.gratitude, breath = mind.breath,
             projects = prod.projects, tasks = prod.tasks, pomodoros = prod.pomodoros, weekPlans = prod.plans,
+            decks = study.decks, cards = study.cards, courses = study.courses, studySessions = study.sessions, languages = study.languages,
         )
     }
 

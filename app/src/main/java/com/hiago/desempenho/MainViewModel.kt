@@ -51,6 +51,13 @@ import com.hiago.desempenho.data.Pomodoro
 import com.hiago.desempenho.data.Project
 import com.hiago.desempenho.data.Task
 import com.hiago.desempenho.data.WeekPlan
+import com.hiago.desempenho.data.Card
+import com.hiago.desempenho.data.Course
+import com.hiago.desempenho.data.CourseStatus
+import com.hiago.desempenho.data.Deck
+import com.hiago.desempenho.data.LanguageEntry
+import com.hiago.desempenho.data.Study
+import com.hiago.desempenho.data.StudySession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -114,7 +121,17 @@ data class AppState(
     /** Pomodoros, do mais novo para o mais antigo. */
     val pomodoros: List<Pomodoro> = emptyList(),
     val weekPlans: List<WeekPlan> = emptyList(),
+    val decks: List<Deck> = emptyList(),
+    val cards: List<Card> = emptyList(),
+    val courses: List<Course> = emptyList(),
+    /** Sessões de estudo, da mais nova para a mais antiga. */
+    val studySessions: List<StudySession> = emptyList(),
+    /** Diário de idiomas, do mais novo para o mais antigo. */
+    val languages: List<LanguageEntry> = emptyList(),
 ) {
+    fun deck(id: Long?): Deck? = id?.let { d -> decks.firstOrNull { it.id == d } }
+    fun course(id: Long?): Course? = id?.let { c -> courses.firstOrNull { it.id == c } }
+
     fun project(id: Long?): Project? = id?.let { p -> projects.firstOrNull { it.id == p } }
     fun task(id: Long?): Task? = id?.let { t -> tasks.firstOrNull { it.id == t } }
     fun weekPlan(weekStart: Long): WeekPlan? = weekPlans.firstOrNull { it.weekStart == weekStart }
@@ -205,11 +222,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), projects = p, tasks = t, pomodoros = po, weekPlans = w)
     }
 
-    /** Corpo, Mente e Produtividade juntos (o combine aceita no máximo 5 fluxos). */
-    private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow) { b, m, p ->
+    private val studyFlow = combine(dao.decks(), dao.cards(), dao.courses(), dao.studySessions(), dao.languageEntries()) { d, c, co, s, l ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), decks = d, cards = c, courses = co, studySessions = s, languages = l)
+    }
+
+    /** Corpo, Mente, Produtividade e Estudo juntos (o combine aceita no máximo 5 fluxos). */
+    private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow, studyFlow) { b, m, p, st ->
         b.copy(
             moods = m.moods, gratitude = m.gratitude, breath = m.breath,
             projects = p.projects, tasks = p.tasks, pomodoros = p.pomodoros, weekPlans = p.weekPlans,
+            decks = st.decks, cards = st.cards, courses = st.courses, studySessions = st.studySessions, languages = st.languages,
         )
     }
 
@@ -228,7 +250,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             books = rd.books, sessions = rd.sessions, bookNotes = rd.bookNotes,
             water = bd.water, sleep = bd.sleep, fasts = bd.fasts, photos = bd.photos,
             moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath,
-            projects = bd.projects, tasks = bd.tasks, pomodoros = bd.pomodoros, weekPlans = bd.weekPlans), demo = false)
+            projects = bd.projects, tasks = bd.tasks, pomodoros = bd.pomodoros, weekPlans = bd.weekPlans,
+            decks = bd.decks, cards = bd.cards, courses = bd.courses, studySessions = bd.studySessions, languages = bd.languages), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -268,6 +291,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         tasks = c.tasks,
         pomodoros = c.pomodoros.sortedWith(compareByDescending<Pomodoro> { it.day }.thenByDescending { it.id }),
         weekPlans = c.weekPlans,
+        decks = c.decks.sortedWith(compareBy({ it.position }, { it.id })),
+        cards = c.cards,
+        courses = c.courses.sortedWith(compareBy({ it.status == CourseStatus.Done }, { it.position }, { it.id })),
+        studySessions = c.studySessions.sortedWith(compareByDescending<StudySession> { it.day }.thenByDescending { it.id }),
+        languages = c.languages.sortedWith(compareByDescending<LanguageEntry> { it.day }.thenByDescending { it.id }),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -1061,6 +1089,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deletePomodoro(p.id) }
     }
 
+    // ---------- estudo ----------
+
+    fun saveDeck(d: Deck) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = d.copy(name = d.name.trim())
+            if (clean.name.isEmpty()) return@launch
+            dao.upsertDeck(if (clean.id == 0L) clean.copy(position = dao.nextDeckPosition()) else clean)
+        }
+    }
+
+    /** Apaga o baralho e os cartões dele. */
+    fun deleteDeck(d: Deck) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.deleteCardsOf(d.id)
+                dao.deleteDeck(d.id)
+            }
+        }
+    }
+
+    fun saveCard(c: Card) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = c.copy(front = c.front.trim(), back = c.back.trim())
+            if (clean.front.isEmpty()) return@launch
+            dao.upsertCard(if (clean.id == 0L) clean.copy(createdDay = today.value, dueDay = today.value) else clean)
+        }
+    }
+
+    fun deleteCard(c: Card) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteCard(c.id) }
+    }
+
+    /** Resposta na revisão: agenda a próxima vez (SM-2). */
+    fun answerCard(c: Card, grade: Study.Grade) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertCard(Study.review(c, grade, today.value)) }
+    }
+
+    fun saveCourse(c: Course) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = c.copy(name = c.name.trim(), platform = c.platform.trim(), note = c.note.trim())
+            if (clean.name.isEmpty()) return@launch
+            val t = today.value
+            val dated = clean.copy(
+                startedDay = clean.startedDay ?: t.takeIf { clean.status != CourseStatus.Want },
+                finishedDay = if (clean.status == CourseStatus.Done) clean.finishedDay ?: t else null,
+            )
+            dao.upsertCourse(if (dated.id == 0L) dated.copy(position = dao.nextCoursePosition()) else dated)
+        }
+    }
+
+    /** Apaga o curso; as horas estudadas continuam, sem curso. */
+    fun deleteCourse(c: Course) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.detachStudy(c.id)
+                dao.deleteCourse(c.id)
+            }
+        }
+    }
+
+    fun saveStudySession(s: StudySession) {
+        if (!guard(s.day) || s.minutes <= 0) return
+        viewModelScope.launch { dao.upsertStudySession(s.copy(note = s.note.trim())) }
+    }
+
+    fun deleteStudySession(s: StudySession) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteStudySession(s.id) }
+    }
+
+    fun saveLanguageEntry(e: LanguageEntry) {
+        if (!guard(e.day)) return
+        viewModelScope.launch {
+            val clean = e.copy(language = e.language.trim(), text = e.text.trim(), words = e.words.trim())
+            if (clean.language.isEmpty() || (clean.text.isEmpty() && clean.words.isEmpty() && clean.minutes <= 0)) return@launch
+            dao.upsertLanguageEntry(clean)
+        }
+    }
+
+    fun deleteLanguageEntry(e: LanguageEntry) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteLanguageEntry(e.id) }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -1093,6 +1212,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     tasks = dao.allTasksOnce(),
                     pomodoros = dao.allPomodorosOnce(),
                     weekPlans = dao.allWeekPlansOnce(),
+                    decks = dao.allDecksOnce(),
+                    cards = dao.allCardsOnce(),
+                    courses = dao.allCoursesOnce(),
+                    studySessions = dao.allStudySessionsOnce(),
+                    languages = dao.allLanguageEntriesOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -1212,6 +1336,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertTasks(c.tasks)
                         dao.insertPomodoros(c.pomodoros)
                         dao.insertWeekPlans(c.weekPlans)
+                    }
+                    // backup sem a parte de estudo (versões antigas) não apaga flashcards e cursos
+                    if (c.hasStudy) {
+                        dao.deleteAllCards()
+                        dao.deleteAllDecks()
+                        dao.deleteAllStudySessions()
+                        dao.deleteAllCourses()
+                        dao.deleteAllLanguageEntries()
+                        dao.insertDecks(c.decks)
+                        dao.insertCards(c.cards)
+                        dao.insertCourses(c.courses)
+                        dao.insertStudySessions(c.studySessions)
+                        dao.insertLanguageEntries(c.languages)
                     }
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)

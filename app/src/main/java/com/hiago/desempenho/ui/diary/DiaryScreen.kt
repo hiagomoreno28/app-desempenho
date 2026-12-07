@@ -40,7 +40,7 @@ import com.hiago.desempenho.data.ReviewKind
 import androidx.compose.runtime.remember
 
 /** As duas partes da aba Mente. */
-enum class MindSection(val label: String) { Diario("Diário"), Leitura("Leitura") }
+enum class MindSection(val label: String) { Diario("Diário"), Leitura("Leitura"), Estudo("Estudo") }
 
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) {
@@ -70,6 +70,8 @@ fun DiaryScreen(
     reading: @Composable () -> Unit = {},
     /** Humor, Gratidão e Respirar (desenhados por quem chama). */
     extra: @Composable (DiaryTab) -> Unit = {},
+    /** Flashcards, cursos e idiomas. */
+    study: @Composable () -> Unit = {},
 ) {
     var open by remember { mutableStateOf<Review?>(null) }
     var control by remember { mutableStateOf<ControlNote?>(null) }
@@ -78,7 +80,11 @@ fun DiaryScreen(
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text("Mente", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (section == MindSection.Diario) "revisões, humor, gratidão e respiração" else "estante, cronômetro e aprendizados",
+                    when (section) {
+                        MindSection.Diario -> "revisões, humor, gratidão e respiração"
+                        MindSection.Leitura -> "estante, cronômetro e aprendizados"
+                        MindSection.Estudo -> "flashcards, cursos e idiomas"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = DesempenhoTheme.colors.textSecondary,
                 )
@@ -96,6 +102,8 @@ fun DiaryScreen(
         }
         if (section == MindSection.Leitura) {
             reading()
+        } else if (section == MindSection.Estudo) {
+            study()
         } else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DiaryTab.entries.forEach { t ->
                 FilterChip(selected = tab == t, onClick = { onTab(t) }, label = { Text(t.label) })
