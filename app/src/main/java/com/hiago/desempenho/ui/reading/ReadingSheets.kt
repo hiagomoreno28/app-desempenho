@@ -37,6 +37,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import com.hiago.desempenho.data.BookLookup
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.hiago.desempenho.data.Book
 import com.hiago.desempenho.data.BookNote
 import com.hiago.desempenho.data.BookStatus
@@ -101,7 +122,25 @@ fun BookSheet(initial: Book, onSave: (Book) -> Unit, onDelete: ((Book) -> Unit)?
     var color by rememberSaveable { mutableIntStateOf(initial.colorIndex) }
     var rating by rememberSaveable { mutableStateOf(initial.rating) }
     var review by rememberSaveable { mutableStateOf(initial.review) }
+    var isbn by rememberSaveable { mutableStateOf(initial.isbn) }
+    var cover by rememberSaveable { mutableStateOf(initial.cover) }
     ReadingSheet(if (initial.id == 0L) "Novo livro" else "Editar livro", onDismiss) {
+        LookupBox(initialQuery = initial.title) { f ->
+            title = f.title
+            author = f.author
+            if (f.pages > 0) pages = f.pages.toString()
+            isbn = f.isbn
+            cover = f.cover
+        }
+        if (cover.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CoverImage(cover, 96) { BookSpine(color, Modifier, 96) }
+                Column(Modifier.weight(1f)) {
+                    if (isbn.isNotBlank()) Text("ISBN $isbn", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+                    TextButton(onClick = { cover = "" }) { Text("Tirar a capa") }
+                }
+            }
+        }
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Título") }, singleLine = true)
         OutlinedTextField(author, { author = it }, Modifier.fillMaxWidth(), label = { Text("Autor (opcional)") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -138,7 +177,7 @@ fun BookSheet(initial: Book, onSave: (Book) -> Unit, onDelete: ((Book) -> Unit)?
             val cur = (page.toIntOrNull() ?: 0).let { if (p > 0) it.coerceAtMost(p) else it }
             val base = initial.copy(
                 title = title, author = author, pages = p, currentPage = cur, colorIndex = color,
-                rating = rating, review = review,
+                rating = rating, review = review, isbn = isbn.trim(), cover = cover,
             )
             onSave(if (status != initial.status || initial.id == 0L) Reading.withStatus(base, status, today) else base)
             onDismiss()
@@ -351,5 +390,85 @@ internal fun BookPicker(books: List<Book>, selected: Long?, onSelect: (Long?) ->
             )
         }
         FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Sem livro") })
+    }
+}
+
+/** Campo de busca (título, autor ou ISBN) com a lista de resultados; tocar num resultado preenche o livro. */
+@Composable
+private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) {
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var results by remember { mutableStateOf<List<BookLookup.Found>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun go() {
+        if (query.isBlank() || loading) return
+        keyboard?.hide()
+        loading = true
+        error = null
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { BookLookup.search(query) }
+                results = r
+                if (r.isEmpty()) error = "Nada encontrado. Tente outro termo ou o ISBN (atrás do livro)."
+            } catch (e: Exception) {
+                results = null
+                error = "Não deu para buscar. Confira a internet e tente de novo."
+            } finally {
+                loading = false
+            }
+        }
+    }
+    OutlinedTextField(
+        query, { query = it }, Modifier.fillMaxWidth(),
+        label = { Text("Buscar por título, autor ou ISBN") },
+        singleLine = true,
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else TextButton(onClick = ::go, enabled = query.isNotBlank()) { Text("Buscar") }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { go() }),
+    )
+    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary) }
+    results?.takeIf { it.isNotEmpty() }?.let { list ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            list.forEach { f ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .clickable { onPick(f); results = null; error = null }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CoverImage(f.cover, 56, save = false) {
+                        Box(
+                            Modifier.size(width = 38.dp, height = 56.dp).clip(RoundedCornerShape(4.dp))
+                                .background(DesempenhoTheme.colors.track),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(
+                                f.author.takeIf { it.isNotBlank() },
+                                f.pages.takeIf { it > 0 }?.let { "$it páginas" },
+                            ).joinToString(" · ").ifEmpty { f.source },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DesempenhoTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Text(
+                "Fonte: ${list.first().source}. Confira os dados antes de salvar.",
+                style = MaterialTheme.typography.labelSmall,
+                color = DesempenhoTheme.colors.textSecondary,
+            )
+        }
     }
 }

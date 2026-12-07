@@ -188,7 +188,8 @@ object Backup {
                     .put("addedDay", day(b.addedDay))
                     .put("startedDay", b.startedDay?.let(::day) ?: JSONObject.NULL)
                     .put("finishedDay", b.finishedDay?.let(::day) ?: JSONObject.NULL)
-                    .put("rating", b.rating ?: JSONObject.NULL).put("review", b.review).put("position", b.position),
+                    .put("rating", b.rating ?: JSONObject.NULL).put("review", b.review).put("position", b.position)
+                    .put("isbn", b.isbn).put("cover", b.cover),
             )
         }
         val sessions = JSONArray()
@@ -501,6 +502,8 @@ object Backup {
                 rating = optLong(o, "rating")?.toInt()?.coerceIn(1, 5),
                 review = o.optString("review"),
                 position = o.optInt("position", i),
+                isbn = o.optString("isbn"),
+                cover = o.optString("cover").takeIf { it.startsWith("https://") }.orEmpty(),
             )
         }
         val sessions = mutableListOf<ReadingSession>()

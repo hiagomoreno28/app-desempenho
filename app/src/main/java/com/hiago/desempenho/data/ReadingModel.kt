@@ -1,5 +1,6 @@
 package com.hiago.desempenho.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -34,6 +35,9 @@ data class Book(
     /** O que achei do livro. */
     val review: String = "",
     val position: Int = 0,
+    @ColumnInfo(defaultValue = "") val isbn: String = "",
+    /** Endereço da capa; o arquivo baixado fica guardado no celular ("" = sem capa). */
+    @ColumnInfo(defaultValue = "") val cover: String = "",
 ) {
     /** Fração lida (0–1); null quando o total de páginas não é conhecido. */
     val progress: Float?

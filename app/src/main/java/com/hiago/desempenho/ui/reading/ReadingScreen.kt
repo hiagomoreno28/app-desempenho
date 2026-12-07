@@ -322,7 +322,7 @@ internal fun BookRow(b: Book, state: AppState, onClick: () -> Unit) {
     val color = colors.area(b.colorIndex)
     AppCard(Modifier.clickable(onClick = onClick), padding = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BookSpine(b.colorIndex, height = 44)
+            BookCover(b, height = 56)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(b.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

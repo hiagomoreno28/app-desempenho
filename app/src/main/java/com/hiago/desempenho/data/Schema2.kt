@@ -130,3 +130,20 @@ object Schema7 {
 
     val statements: List<String> = Schema6.statements + reading
 }
+
+/** SQL da versão 8: ISBN e endereço da capa nos livros. `SchemaTest` confere contra 8.json. */
+object Schema8 {
+    val alter: List<String> = listOf(
+        "ALTER TABLE `books` ADD COLUMN `isbn` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `books` ADD COLUMN `cover` TEXT NOT NULL DEFAULT ''",
+    )
+
+    private val books =
+        "CREATE TABLE IF NOT EXISTS `books` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+            "`author` TEXT NOT NULL, `pages` INTEGER NOT NULL, `currentPage` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+            "`colorIndex` INTEGER NOT NULL, `addedDay` INTEGER NOT NULL, `startedDay` INTEGER, `finishedDay` INTEGER, " +
+            "`rating` INTEGER, `review` TEXT NOT NULL, `position` INTEGER NOT NULL, `isbn` TEXT NOT NULL DEFAULT '', " +
+            "`cover` TEXT NOT NULL DEFAULT '')"
+
+    val statements: List<String> = Schema7.statements.filterNot { it.contains("EXISTS `books`") } + books
+}
