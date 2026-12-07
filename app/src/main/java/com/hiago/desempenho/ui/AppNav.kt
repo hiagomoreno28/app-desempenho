@@ -52,6 +52,7 @@ import com.hiago.desempenho.ui.onboarding.OnboardingScreen
 import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
 import com.hiago.desempenho.ui.diary.DiaryScreen
+import com.hiago.desempenho.ui.diary.DiaryTab
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
@@ -86,6 +87,7 @@ private object Route {
 fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
+    var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
     // pilha simples: a tela de baixo volta quando a de cima fecha (ex.: Áreas e itens › Editor)
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     val route = stack.lastOrNull() ?: Route.NONE
@@ -127,6 +129,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     onCatalog = { push(Route.CATALOG) },
                     onAreasItems = { push(Route.AREAS_ITEMS) },
                     modifier = Modifier.fillMaxSize().padding(pad),
+                    existingItems = state.items.map { it.name }.toSet(),
+                    onAddChallenges = vm::addChallenges,
                 )
             }
             return
@@ -217,6 +221,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     }
 
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
+    val birth by prefs.birth.collectAsStateWithLifecycle()
     Scaffold(
         topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -245,6 +250,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onNew = { push(Route.NEW_ITEM) },
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
+                onControl = { diaryTab = DiaryTab.Controle; tab = Tab.Diario },
             )
             Tab.Areas -> AreasScreen(
                 state = state.withMoney,
@@ -264,8 +270,20 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
             )
-            Tab.Diario -> DiaryScreen(state = state, onSettings = { push(Route.SETTINGS) }, onToggleFavorite = vm::toggleFavorite, modifier = m)
-            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) })
+            Tab.Diario -> DiaryScreen(
+                state = state,
+                onSettings = { push(Route.SETTINGS) },
+                onToggleFavorite = vm::toggleFavorite,
+                onSaveReview = vm::saveReview,
+                onSaveControl = vm::saveControl,
+                onDeleteControl = vm::deleteControl,
+                birth = birth,
+                onBirth = prefs::setBirth,
+                modifier = m,
+                tab = diaryTab,
+                onTab = { diaryTab = it },
+            )
+            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly)
         }
     }
 }

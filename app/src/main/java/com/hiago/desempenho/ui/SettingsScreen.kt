@@ -44,6 +44,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,7 +70,13 @@ fun SettingsScreen(
     onCatalog: () -> Unit,
     onAreasItems: () -> Unit,
     modifier: Modifier = Modifier,
+    existingItems: Set<String> = emptySet(),
+    onAddChallenges: (Set<String>) -> Unit = {},
 ) {
+    var challenges by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (challenges) {
+        com.hiago.desempenho.ui.stoic.ChallengesDialog(existingItems, onAddChallenges) { challenges = false }
+    }
     val theme by prefs.theme.collectAsStateWithLifecycle()
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -82,6 +90,8 @@ fun SettingsScreen(
         SectionHeader("Organização")
         AppCard(padding = 0) {
             SettingsRow(Icons.Rounded.Category, "Áreas e itens", "Criar, editar, reordenar e arquivar", onAreasItems)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            SettingsRow(Icons.Rounded.AcUnit, "Desafios de desconforto", "Banho frio, jejum, dia sem redes... na área Disciplina", onClick = { challenges = true })
         }
 
         SectionHeader("Aparência")

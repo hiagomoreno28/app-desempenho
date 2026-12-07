@@ -46,6 +46,13 @@ import com.hiago.desempenho.ui.components.SectionHeader
 import com.hiago.desempenho.ui.components.Strength
 import com.hiago.desempenho.ui.components.fmt
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
+import com.hiago.desempenho.data.Discipline
+import com.hiago.desempenho.data.Money
+import com.hiago.desempenho.data.Stoic
+import com.hiago.desempenho.data.WeeklyReview
+import com.hiago.desempenho.ui.stoic.DisciplineCard
+import com.hiago.desempenho.ui.stoic.WeeklyCard
+import com.hiago.desempenho.ui.stoic.WeeklyDialog
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -95,7 +102,25 @@ private fun strengthOf(r: Double) = when (Insights.strength(r)) {
 
 /** Insights: gargalo em destaque, padrões e o comparador. */
 @Composable
-fun InsightsScreen(state: AppState, prefs: Prefs, modifier: Modifier = Modifier, onSettings: () -> Unit = {}) {
+fun InsightsScreen(
+    state: AppState,
+    prefs: Prefs,
+    modifier: Modifier = Modifier,
+    onSettings: () -> Unit = {},
+    onSaveWeekly: (WeeklyReview) -> Unit = {},
+) {
+    val thisWeek = Stoic.weekStart(state.today)
+    val budget = remember(state.money, state.moneyCategories, state.today) {
+        Discipline.budgetShare(Money.summary(state.money, state.moneyCategories, Money.month(state.today), state.today))
+    }
+    val weeks = remember(state, budget) {
+        (7 downTo 0).map { k ->
+            val start = thisWeek - 7L * k
+            Discipline.week(state.items, state.entries, state.reviews, if (k == 0) budget else null, start, state.today)
+        }
+    }
+    var weekly by remember { mutableStateOf<WeeklyReview?>(null) }
+    weekly?.let { WeeklyDialog(it, onSaveWeekly) { weekly = null } }
     var period by rememberSaveable { mutableStateOf(Period.entries.firstOrNull { it.days == prefs.period("insights") } ?: Period.D30) }
     val days = maxOf(period.days, 30)
     val from = state.today - days + 1
@@ -109,6 +134,12 @@ fun InsightsScreen(state: AppState, prefs: Prefs, modifier: Modifier = Modifier,
             Text("Progresso", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(top = 8.dp))
             com.hiago.desempenho.ui.components.SettingsButton(onSettings)
         }
+        DisciplineCard(weeks.last(), weeks.dropWhile { it.score == null })
+        val review = state.weekly.firstOrNull { it.weekStart == thisWeek }
+        WeeklyCard(review, isSunday = state.today == thisWeek + 6) {
+            weekly = review ?: WeeklyReview(thisWeek, score = weeks.last().score)
+        }
+        Text("Insights", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Text(
             if (days == 365) "Analisando o último ano" else "Analisando os últimos $days dias",
             style = MaterialTheme.typography.bodySmall,

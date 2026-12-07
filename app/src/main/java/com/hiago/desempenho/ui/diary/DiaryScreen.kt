@@ -24,6 +24,14 @@ import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.stoic.QuoteCard
+import com.hiago.desempenho.ui.stoic.ReviewSheet
+import com.hiago.desempenho.ui.stoic.ReviewsList
+import com.hiago.desempenho.data.Review
+import com.hiago.desempenho.data.ControlNote
+import com.hiago.desempenho.ui.stoic.ControlList
+import com.hiago.desempenho.ui.stoic.ControlSheet
+import com.hiago.desempenho.data.ReviewKind
+import androidx.compose.runtime.remember
 
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) { Revisoes("Revisões"), Controle("Controle"), Frases("Frases"), Memento("Memento mori") }
@@ -37,9 +45,17 @@ fun DiaryScreen(
     state: AppState,
     onSettings: () -> Unit,
     onToggleFavorite: (Int) -> Unit,
+    onSaveReview: (Review) -> Unit,
+    onSaveControl: (ControlNote) -> Unit,
+    onDeleteControl: (ControlNote) -> Unit,
+    birth: Long?,
+    onBirth: (Long?) -> Unit,
     modifier: Modifier = Modifier,
+    tab: DiaryTab = DiaryTab.Revisoes,
+    onTab: (DiaryTab) -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
+    var open by remember { mutableStateOf<Review?>(null) }
+    var control by remember { mutableStateOf<ControlNote?>(null) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
@@ -50,19 +66,23 @@ fun DiaryScreen(
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DiaryTab.entries.forEach { t ->
-                FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) })
+                FilterChip(selected = tab == t, onClick = { onTab(t) }, label = { Text(t.label) })
             }
         }
         when (tab) {
-            DiaryTab.Revisoes -> EmptyState(
-                emoji = "🌅",
-                title = "Revisões da manhã e da noite",
-                text = "De manhã: intenção do dia e o obstáculo que pode aparecer. À noite: o que fiz bem, onde errei e o que faltou. Chega na próxima atualização.",
-            )
-            DiaryTab.Controle -> EmptyState(
-                emoji = "⚖️",
-                title = "Dicotomia do controle",
-                text = "Anote o que te incomoda e separe o que depende de você do que não depende.",
+            DiaryTab.Revisoes -> if (state.reviews.isEmpty()) {
+                EmptyState(
+                    emoji = "🌅",
+                    title = "Nenhuma revisão ainda",
+                    text = "Em Hoje: de manhã, a intenção e o obstáculo do dia; à noite, o que fiz bem, onde errei e o que faltou.",
+                )
+            } else {
+                ReviewsList(state.reviews, state.today) { open = it }
+            }
+            DiaryTab.Controle -> ControlList(
+                state.control,
+                onNew = { control = ControlNote(day = state.today, text = "") },
+                onOpen = { control = it },
             )
             DiaryTab.Frases -> {
                 val favs = state.favorites.mapNotNull { Stoic.quote(it.quoteId) }
@@ -76,11 +96,26 @@ fun DiaryScreen(
                     favs.forEach { q -> QuoteCard(q, null, favorite = true, onToggle = { onToggleFavorite(q.id) }) }
                 }
             }
-            DiaryTab.Memento -> EmptyState(
-                emoji = "⏳",
-                title = "Memento mori",
-                text = "A grade com as semanas da sua vida: as que passaram e as que ainda vêm.",
-            )
+            DiaryTab.Memento -> com.hiago.desempenho.ui.stoic.MementoMori(birth, state.today, onBirth)
         }
+    }
+    control?.let { c ->
+        ControlSheet(
+            initial = c,
+            onSave = onSaveControl,
+            onDelete = if (c.id != 0L) onDeleteControl else null,
+            onDismiss = { control = null },
+        )
+    }
+    open?.let { r ->
+        ReviewSheet(
+            day = r.day,
+            kind = r.kind,
+            initial = r,
+            morning = state.review(r.day, ReviewKind.Morning),
+            onSave = onSaveReview,
+            onControl = null,
+            onDismiss = { open = null },
+        )
     }
 }

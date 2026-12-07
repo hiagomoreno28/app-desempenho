@@ -46,4 +46,24 @@ class StoicTest {
         assertEquals(c.weekly, back.weekly)
         assertTrue(back.hasStoic)
     }
+
+    @Test fun desafiosViramHabitosNaArea() {
+        val items = Stoic.challengeItems(setOf("Banho frio", "Jejum de 16 h", "Inexistente"), areaId = 9, today = 100, startPosition = 5)
+        assertEquals(listOf("Banho frio", "Jejum de 16 h"), items.map { it.name })
+        assertTrue(items.all { it.areaId == 9L && it.type == ItemType.YesNo && it.createdDay == 100L })
+        assertEquals(Frequency.TimesPerWeek, items[1].frequency)
+        assertEquals(1, items[1].timesPerWeek)
+        assertEquals(listOf(5, 6), items.map { it.position })
+    }
+
+    @Test fun gradeDaVida() {
+        val life = Stoic.life(d(1999, 3, 10), d(2026, 12, 7))!!
+        assertEquals(27, life.years)
+        assertEquals(((d(2026, 12, 7) - d(2026, 3, 10)) / 7).toInt(), life.weekOfYear)
+        assertEquals((d(2026, 12, 7) - d(1999, 3, 10)) / 7, life.weeksLived)
+        assertEquals(80 * 52L - life.weeksLived, life.weeksLeft)
+        assertEquals(null, Stoic.life(d(2027, 1, 1), d(2026, 12, 7)))
+        // no dia do aniversário começa a linha nova
+        assertEquals(0, Stoic.life(d(2000, 12, 7), d(2026, 12, 7))!!.weekOfYear)
+    }
 }
