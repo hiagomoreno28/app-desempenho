@@ -283,7 +283,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 tab = diaryTab,
                 onTab = { diaryTab = it },
             )
-            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) })
+            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly)
         }
     }
 }
