@@ -99,7 +99,8 @@ class ReadingTest {
     @Test fun backupIdaEVolta() {
         val books = listOf(
             Book(id = 9, title = "Meditações", author = "Marco Aurélio", pages = 250, currentPage = 80, status = BookStatus.Reading,
-                colorIndex = 3, addedDay = today - 5, startedDay = today - 4),
+                colorIndex = 3, addedDay = today - 5, startedDay = today - 4, isbn = "9788543105758",
+                cover = "https://covers.openlibrary.org/b/id/1-M.jpg"),
             Book(id = 12, title = "Outro", status = BookStatus.Done, addedDay = today - 30, finishedDay = today - 1, rating = 4, review = "bom"),
         )
         val sessions = listOf(
@@ -118,6 +119,9 @@ class ReadingTest {
         assertEquals(BookStatus.Reading, back.books[0].status)
         assertEquals(today - 4, back.books[0].startedDay)
         assertEquals(4, back.books[1].rating)
+        assertEquals("9788543105758", back.books[0].isbn)
+        assertEquals("https://covers.openlibrary.org/b/id/1-M.jpg", back.books[0].cover)
+        assertEquals("", back.books[1].cover)
         // sessões e anotações apontam para os ids novos
         assertEquals(1L, back.sessions.first { it.seconds == 1500 }.bookId)
         assertNull(back.sessions.first { it.seconds == 600 }.bookId)

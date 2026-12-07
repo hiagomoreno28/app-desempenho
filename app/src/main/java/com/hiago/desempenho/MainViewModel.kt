@@ -37,6 +37,7 @@ import com.hiago.desempenho.data.BookNote
 import com.hiago.desempenho.data.BookStatus
 import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.ReadingSession
+import com.hiago.desempenho.ui.reading.Covers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -625,6 +626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val id = if (clean.id == 0L) dao.insertBook(clean.copy(position = dao.nextBookPosition(), addedDay = today.value))
             else clean.id.also { dao.upsertBook(clean) }
             onSaved(id)
+            Covers.cleanup(getApplication<Application>(), dao.allBooksOnce().map { it.cover })
         }
     }
 
@@ -645,6 +647,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 dao.detachNotes(book.id)
                 dao.deleteBook(book.id)
             }
+            Covers.cleanup(getApplication<Application>(), dao.allBooksOnce().map { it.cover })
             if (prefs.readingTimer.value?.bookId == book.id) prefs.setReadingTimer(prefs.readingTimer.value?.copy(bookId = null))
         }
     }

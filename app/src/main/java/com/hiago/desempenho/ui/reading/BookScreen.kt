@@ -88,7 +88,7 @@ fun BookScreen(bookId: Long, state: AppState, prefs: Prefs, vm: MainViewModel, o
         ) {
             AppCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BookSpine(book.colorIndex, height = 72)
+                    BookCover(book, height = 110)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(book.title, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)

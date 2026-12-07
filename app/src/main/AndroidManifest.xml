@@ -11,6 +11,9 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="com.hiago.forja.permission.LER_DADOS" />
 
+    <!-- Só para buscar dados e capa de livros quando a pessoa toca em Buscar (Leitura). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <queries>
         <package android:name="com.hiago.forja" />
     </queries>
