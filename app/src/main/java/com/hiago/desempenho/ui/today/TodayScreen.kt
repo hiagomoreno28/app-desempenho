@@ -93,6 +93,9 @@ import com.hiago.desempenho.ui.components.itemColor
 import com.hiago.desempenho.ui.components.longDate
 import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.stoic.QuoteCard
+import com.hiago.desempenho.ui.stoic.ReviewSheet
+import com.hiago.desempenho.ui.stoic.ReviewsCard
+import com.hiago.desempenho.data.ReviewKind
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.components.rememberHaptics
 import com.hiago.desempenho.ui.components.shortDate
@@ -107,6 +110,7 @@ private sealed interface Sheet {
     data class Value(val item: Item) : Sheet
     data class Note(val item: Item) : Sheet
     data object Diary : Sheet
+    data class StoicReview(val kind: ReviewKind) : Sheet
 }
 
 /**
@@ -124,6 +128,7 @@ fun TodayScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
+    onControl: (() -> Unit)? = null,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -239,6 +244,14 @@ fun TodayScreen(
             item(key = "frase") {
                 val q = Stoic.quoteOf(state.today)
                 QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
+            }
+            item(key = "revisoes") {
+                ReviewsCard(
+                    morning = state.review(state.today, ReviewKind.Morning),
+                    evening = state.review(state.today, ReviewKind.Evening),
+                    hour = LocalTime.now().hour,
+                    onOpen = { sheet = Sheet.StoicReview(it) },
+                )
             }
         }
         if (day != state.today) {
@@ -375,6 +388,15 @@ fun TodayScreen(
             day = day,
             note = state.entry(s.item.id, day)?.note.orEmpty(),
             onSave = { vm.setEntryNote(s.item, day, it) },
+            onDismiss = { sheet = null },
+        )
+        is Sheet.StoicReview -> ReviewSheet(
+            day = state.today,
+            kind = s.kind,
+            initial = state.review(state.today, s.kind),
+            morning = state.review(state.today, ReviewKind.Morning),
+            onSave = vm::saveReview,
+            onControl = onControl,
             onDismiss = { sheet = null },
         )
         Sheet.Diary -> DayNoteSheet(

@@ -24,6 +24,11 @@ import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.stoic.QuoteCard
+import com.hiago.desempenho.ui.stoic.ReviewSheet
+import com.hiago.desempenho.ui.stoic.ReviewsList
+import com.hiago.desempenho.data.Review
+import com.hiago.desempenho.data.ReviewKind
+import androidx.compose.runtime.remember
 
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) { Revisoes("Revisões"), Controle("Controle"), Frases("Frases"), Memento("Memento mori") }
@@ -37,9 +42,12 @@ fun DiaryScreen(
     state: AppState,
     onSettings: () -> Unit,
     onToggleFavorite: (Int) -> Unit,
+    onSaveReview: (Review) -> Unit,
     modifier: Modifier = Modifier,
+    tab: DiaryTab = DiaryTab.Revisoes,
+    onTab: (DiaryTab) -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
+    var open by remember { mutableStateOf<Review?>(null) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
@@ -50,15 +58,19 @@ fun DiaryScreen(
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DiaryTab.entries.forEach { t ->
-                FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) })
+                FilterChip(selected = tab == t, onClick = { onTab(t) }, label = { Text(t.label) })
             }
         }
         when (tab) {
-            DiaryTab.Revisoes -> EmptyState(
-                emoji = "🌅",
-                title = "Revisões da manhã e da noite",
-                text = "De manhã: intenção do dia e o obstáculo que pode aparecer. À noite: o que fiz bem, onde errei e o que faltou. Chega na próxima atualização.",
-            )
+            DiaryTab.Revisoes -> if (state.reviews.isEmpty()) {
+                EmptyState(
+                    emoji = "🌅",
+                    title = "Nenhuma revisão ainda",
+                    text = "Em Hoje: de manhã, a intenção e o obstáculo do dia; à noite, o que fiz bem, onde errei e o que faltou.",
+                )
+            } else {
+                ReviewsList(state.reviews, state.today) { open = it }
+            }
             DiaryTab.Controle -> EmptyState(
                 emoji = "⚖️",
                 title = "Dicotomia do controle",
@@ -82,5 +94,16 @@ fun DiaryScreen(
                 text = "A grade com as semanas da sua vida: as que passaram e as que ainda vêm.",
             )
         }
+    }
+    open?.let { r ->
+        ReviewSheet(
+            day = r.day,
+            kind = r.kind,
+            initial = r,
+            morning = state.review(r.day, ReviewKind.Morning),
+            onSave = onSaveReview,
+            onControl = null,
+            onDismiss = { open = null },
+        )
     }
 }
