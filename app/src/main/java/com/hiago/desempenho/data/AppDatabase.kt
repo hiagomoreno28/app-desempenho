@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MoneyCategory::class, MoneyEntry::class, Recurring::class, WealthSnapshot::class,
         MoneyAccount::class, AccountBalance::class,
         Review::class, FavoriteQuote::class, ControlNote::class, WeeklyReview::class,
+        Book::class, ReadingSession::class, BookNote::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,8 +26,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
+
+        /** Versão 6 → 7: leitura (estante, sessões e aprendizados). */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Schema7.reading.forEach(db::execSQL)
+            }
+        }
 
         /** Versão 5 → 6: revisões estoicas, frases favoritas, dicotomia do controle e revisão de domingo. */
         val MIGRATION_5_6 = object : Migration(5, 6) {

@@ -326,4 +326,76 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWeekly(list: List<WeeklyReview>)
+
+    // ---------- leitura ----------
+
+    @Query("SELECT * FROM books ORDER BY position, id")
+    fun books(): Flow<List<Book>>
+
+    @Query("SELECT * FROM reading_sessions ORDER BY day DESC, id DESC")
+    fun readingSessions(): Flow<List<ReadingSession>>
+
+    @Query("SELECT * FROM book_notes ORDER BY day DESC, id DESC")
+    fun bookNotes(): Flow<List<BookNote>>
+
+    @Insert
+    suspend fun insertBook(b: Book): Long
+
+    @Upsert
+    suspend fun upsertBook(b: Book)
+
+    @Query("DELETE FROM books WHERE id = :id")
+    suspend fun deleteBook(id: Long)
+
+    @Query("SELECT * FROM books WHERE id = :id")
+    suspend fun book(id: Long): Book?
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM books")
+    suspend fun nextBookPosition(): Int
+
+    @Upsert
+    suspend fun upsertSession(s: ReadingSession)
+
+    @Query("DELETE FROM reading_sessions WHERE id = :id")
+    suspend fun deleteSession(id: Long)
+
+    /** Livro apagado: as sessões ficam (o tempo lido continua valendo), sem livro. */
+    @Query("UPDATE reading_sessions SET bookId = NULL WHERE bookId = :bookId")
+    suspend fun detachSessions(bookId: Long)
+
+    @Query("UPDATE book_notes SET bookId = NULL WHERE bookId = :bookId")
+    suspend fun detachNotes(bookId: Long)
+
+    @Upsert
+    suspend fun upsertBookNote(n: BookNote)
+
+    @Query("DELETE FROM book_notes WHERE id = :id")
+    suspend fun deleteBookNote(id: Long)
+
+    @Query("SELECT * FROM books")
+    suspend fun allBooksOnce(): List<Book>
+
+    @Query("SELECT * FROM reading_sessions")
+    suspend fun allSessionsOnce(): List<ReadingSession>
+
+    @Query("SELECT * FROM book_notes")
+    suspend fun allBookNotesOnce(): List<BookNote>
+
+    @Query("DELETE FROM books")
+    suspend fun deleteAllBooks()
+
+    @Query("DELETE FROM reading_sessions")
+    suspend fun deleteAllSessions()
+
+    @Query("DELETE FROM book_notes")
+    suspend fun deleteAllBookNotes()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBooks(list: List<Book>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSessions(list: List<ReadingSession>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBookNotes(list: List<BookNote>)
 }

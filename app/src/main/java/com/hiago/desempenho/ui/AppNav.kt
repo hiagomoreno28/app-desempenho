@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
+import com.hiago.desempenho.data.BookStatus
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.MoneyMetrics
 import com.hiago.desempenho.ui.areas.AreasScreen
@@ -53,12 +54,18 @@ import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
 import com.hiago.desempenho.ui.diary.DiaryScreen
 import com.hiago.desempenho.ui.diary.DiaryTab
+import com.hiago.desempenho.ui.diary.MindSection
+import com.hiago.desempenho.ui.reading.BookScreen
+import com.hiago.desempenho.ui.reading.FocusScreen
+import com.hiago.desempenho.ui.reading.ReadingContent
+import com.hiago.desempenho.ui.reading.ReadingTab
+import com.hiago.desempenho.ui.reading.ReadingTodayCard
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Hoje("Hoje", Icons.Rounded.Today),
     Areas("Áreas", Icons.Rounded.DonutLarge),
     Dinheiro("Dinheiro", Icons.Rounded.AccountBalanceWallet),
-    Diario("Diário", Icons.AutoMirrored.Rounded.MenuBook),
+    Diario("Mente", Icons.AutoMirrored.Rounded.MenuBook),
     Progresso("Progresso", Icons.Rounded.Insights),
 }
 
@@ -71,6 +78,8 @@ private object Route {
     const val NEW_ITEM = "novo"
     const val MONEY_LIST = "lancamentos"
     const val SETTINGS = "ajustes"
+    const val FOCUS = "leitura-foco"
+    fun book(id: Long) = "livro:$id"
     fun detail(id: Long) = "detalhe:$id"
     fun edit(id: Long) = "editar:$id"
     fun idOf(route: String, prefix: String): Long? =
@@ -78,7 +87,7 @@ private object Route {
 }
 
 /**
- * Barra inferior com 5 abas (Hoje, Áreas, Dinheiro, Diário, Progresso); Ajustes abre pela
+ * Barra inferior com 5 abas (Hoje, Áreas, Dinheiro, Mente, Progresso); Ajustes abre pela
  * engrenagem no topo de cada aba. O voltar do Android fecha a tela empilhada primeiro,
  * depois volta para Hoje, e só então sai do app.
  */
@@ -88,6 +97,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
     var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
+    var mindSection by rememberSaveable { mutableStateOf(MindSection.Diario) }
+    var readingTab by rememberSaveable { mutableStateOf(ReadingTab.Resumo) }
     // pilha simples: a tela de baixo volta quando a de cima fecha (ex.: Áreas e itens › Editor)
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     val route = stack.lastOrNull() ?: Route.NONE
@@ -106,6 +117,23 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         route == Route.BACKUP -> { BackupScreen(vm, prefs, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
+        route == Route.FOCUS -> {
+            val msg by vm.message.collectAsStateWithLifecycle()
+            LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
+            FocusScreen(state, prefs, vm, onBack = ::pop)
+            return
+        }
+        Route.idOf(route, "livro") != null -> {
+            BookScreen(
+                bookId = Route.idOf(route, "livro")!!,
+                state = state,
+                prefs = prefs,
+                vm = vm,
+                onFocus = { push(Route.FOCUS) },
+                onBack = ::pop,
+            )
+            return
+        }
         route == Route.SETTINGS -> {
             val msg by vm.message.collectAsStateWithLifecycle()
             LaunchedEffect(msg) { msg?.let { vm.messageShown(); snackbar.showSnackbar(it) } }
@@ -222,6 +250,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
 
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
     val birth by prefs.birth.collectAsStateWithLifecycle()
+    val readingTimer by prefs.readingTimer.collectAsStateWithLifecycle()
     Scaffold(
         topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -239,6 +268,20 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         },
     ) { pad ->
         val m = Modifier.fillMaxSize().padding(pad)
+        val showReading = state.books.any { it.status == BookStatus.Reading } || state.sessions.isNotEmpty() || readingTimer != null
+        val readingCard: (@Composable () -> Unit)? = if (!showReading) null else {
+            {
+                ReadingTodayCard(
+                    state = state,
+                    prefs = prefs,
+                    onStart = {
+                        if (prefs.readingTimer.value == null) vm.startReading(state.books.firstOrNull { it.status == BookStatus.Reading }?.id)
+                        push(Route.FOCUS)
+                    },
+                    onOpen = { mindSection = MindSection.Leitura; readingTab = ReadingTab.Resumo; tab = Tab.Diario },
+                )
+            }
+        }
         when (tab) {
             Tab.Hoje -> TodayScreen(
                 state = state,
@@ -250,7 +293,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onNew = { push(Route.NEW_ITEM) },
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
-                onControl = { diaryTab = DiaryTab.Controle; tab = Tab.Diario },
+                onControl = { diaryTab = DiaryTab.Controle; mindSection = MindSection.Diario; tab = Tab.Diario },
+                readingCard = readingCard,
             )
             Tab.Areas -> AreasScreen(
                 state = state.withMoney,
@@ -282,6 +326,19 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 modifier = m,
                 tab = diaryTab,
                 onTab = { diaryTab = it },
+                section = mindSection,
+                onSection = { mindSection = it },
+                reading = {
+                    ReadingContent(
+                        state = state,
+                        prefs = prefs,
+                        vm = vm,
+                        tab = readingTab,
+                        onTab = { readingTab = it },
+                        onOpenBook = { push(Route.book(it)) },
+                        onFocus = { push(Route.FOCUS) },
+                    )
+                },
             )
             Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly)
         }

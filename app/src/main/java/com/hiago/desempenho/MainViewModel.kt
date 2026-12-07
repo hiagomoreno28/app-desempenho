@@ -32,6 +32,11 @@ import com.hiago.desempenho.data.FavoriteQuote
 import com.hiago.desempenho.data.Review
 import com.hiago.desempenho.data.ReviewKind
 import com.hiago.desempenho.data.WeeklyReview
+import com.hiago.desempenho.data.Book
+import com.hiago.desempenho.data.BookNote
+import com.hiago.desempenho.data.BookStatus
+import com.hiago.desempenho.data.Reading
+import com.hiago.desempenho.data.ReadingSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,7 +74,15 @@ data class AppState(
     val favorites: List<FavoriteQuote> = emptyList(),
     val control: List<ControlNote> = emptyList(),
     val weekly: List<WeeklyReview> = emptyList(),
+    /** Estante, na ordem. */
+    val books: List<Book> = emptyList(),
+    /** Sessões de leitura, da mais nova para a mais antiga. */
+    val sessions: List<ReadingSession> = emptyList(),
+    /** Aprendizados, do mais novo para o mais antigo. */
+    val bookNotes: List<BookNote> = emptyList(),
 ) {
+    fun book(id: Long?): Book? = id?.let { b -> books.firstOrNull { it.id == b } }
+
     fun review(day: Long, kind: ReviewKind): Review? = reviews.firstOrNull { it.day == day && it.kind == kind }
     fun isFavorite(quoteId: Int): Boolean = favorites.any { it.quoteId == quoteId }
 
@@ -131,16 +144,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), reviews = r, favorites = f, control = c, weekly = w)
     }
 
+    private val readingFlow = combine(dao.books(), dao.readingSessions(), dao.bookNotes()) { b, s, n ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), books = b, sessions = s, bookNotes = n)
+    }
+
     private val real = combine(
         combine(dao.areas(), dao.items(), dao.entries(), dao.dayNotes(), today) { areas, items, entries, notes, t ->
             t to Backup.Content(areas, items, entries, notes)
         },
         moneyFlow,
         stoicFlow,
-    ) { (t, c), m, st ->
+        readingFlow,
+    ) { (t, c), m, st, rd ->
         build(t, c.copy(moneyCategories = m.moneyCategories, money = m.money, recurring = m.recurring, wealth = m.wealth,
             accounts = m.accounts, balances = m.balances,
-            reviews = st.reviews, favorites = st.favorites, control = st.control, weekly = st.weekly), demo = false)
+            reviews = st.reviews, favorites = st.favorites, control = st.control, weekly = st.weekly,
+            books = rd.books, sessions = rd.sessions, bookNotes = rd.bookNotes), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -166,6 +185,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         favorites = c.favorites.sortedByDescending { it.savedDay },
         control = c.control.sortedWith(compareByDescending<ControlNote> { it.day }.thenByDescending { it.id }),
         weekly = c.weekly.sortedByDescending { it.weekStart },
+        books = c.books.sortedWith(compareBy({ it.position }, { it.id })),
+        sessions = c.sessions.sortedWith(compareByDescending<ReadingSession> { it.day }.thenByDescending { it.id }),
+        bookNotes = c.bookNotes.sortedWith(compareByDescending<BookNote> { it.day }.thenByDescending { it.id }),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -592,6 +614,125 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.upsertWeekly(w) }
     }
 
+    // ---------- leitura ----------
+
+    /** Salva o livro (novo vai para o fim da estante). Devolve o id pelo [onSaved]. */
+    fun saveBook(book: Book, onSaved: (Long) -> Unit = {}) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = book.copy(title = book.title.trim(), author = book.author.trim(), review = book.review.trim())
+            if (clean.title.isEmpty()) return@launch
+            val id = if (clean.id == 0L) dao.insertBook(clean.copy(position = dao.nextBookPosition(), addedDay = today.value))
+            else clean.id.also { dao.upsertBook(clean) }
+            onSaved(id)
+        }
+    }
+
+    fun setBookStatus(book: Book, status: BookStatus) {
+        if (locked()) return
+        viewModelScope.launch {
+            dao.upsertBook(Reading.withStatus(book, status, today.value))
+            if (status == BookStatus.Done) _message.value = "📗 ${book.title} lido. Que tal anotar o que ficou?"
+        }
+    }
+
+    /** Apaga o livro; sessões e aprendizados ficam, sem livro (o tempo lido continua contando). */
+    fun deleteBook(book: Book) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.detachSessions(book.id)
+                dao.detachNotes(book.id)
+                dao.deleteBook(book.id)
+            }
+            if (prefs.readingTimer.value?.bookId == book.id) prefs.setReadingTimer(prefs.readingTimer.value?.copy(bookId = null))
+        }
+    }
+
+    /** Grava a sessão e avança o livro até a página em que parou. */
+    fun saveSession(session: ReadingSession) {
+        if (locked()) return
+        if (session.day > today.value) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.upsertSession(session)
+                val book = session.bookId?.let { dao.book(it) }
+                if (book != null && session.id == 0L) {
+                    val after = Reading.afterSession(book, session.endPage, today.value)
+                    if (after != book) dao.upsertBook(after)
+                    if (after.status == BookStatus.Done && book.status != BookStatus.Done) {
+                        _message.value = "📗 ${book.title} lido!"
+                    }
+                }
+            }
+        }
+    }
+
+    fun deleteSession(session: ReadingSession) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteSession(session.id) }
+    }
+
+    fun saveBookNote(note: BookNote) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = note.copy(text = note.text.trim())
+            if (clean.text.isEmpty()) { if (clean.id != 0L) dao.deleteBookNote(clean.id) } else dao.upsertBookNote(clean)
+        }
+    }
+
+    fun deleteBookNote(note: BookNote) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteBookNote(note.id) }
+    }
+
+    // cronômetro: fica nas preferências para sobreviver ao app fechado
+
+    fun startReading(bookId: Long?) {
+        if (locked()) return
+        val now = System.currentTimeMillis()
+        val page = state.value.book(bookId)?.currentPage
+        prefs.setReadingTimer(Prefs.ReadingTimer(bookId = bookId, startedAt = now, startPage = page))
+    }
+
+    fun pauseReading() {
+        val t = prefs.readingTimer.value ?: return
+        if (!t.running) return
+        val now = System.currentTimeMillis()
+        prefs.setReadingTimer(t.copy(accumulatedMs = t.elapsedMs(now), runningSince = null))
+    }
+
+    fun resumeReading() {
+        val t = prefs.readingTimer.value ?: return
+        if (t.running) return
+        prefs.setReadingTimer(t.copy(runningSince = System.currentTimeMillis()))
+    }
+
+    fun setTimerBook(bookId: Long?) {
+        val t = prefs.readingTimer.value ?: return
+        prefs.setReadingTimer(t.copy(bookId = bookId, startPage = state.value.book(bookId)?.currentPage))
+    }
+
+    fun cancelReading() = prefs.setReadingTimer(null)
+
+    /** Encerra o cronômetro e grava a sessão (com a página final e, se houver, um aprendizado). */
+    fun finishReading(seconds: Int, endPage: Int?, note: String) {
+        val t = prefs.readingTimer.value ?: return
+        prefs.setReadingTimer(null)
+        if (locked()) return
+        val pages = if (endPage != null && t.startPage != null) (endPage - t.startPage).coerceAtLeast(0) else 0
+        saveSession(
+            ReadingSession(
+                bookId = t.bookId, day = today.value, seconds = seconds, pages = pages,
+                endPage = endPage, timed = true, startedAt = t.startedAt,
+            ),
+        )
+        if (note.isNotBlank()) {
+            saveBookNote(BookNote(bookId = t.bookId, day = today.value, text = note, page = endPage))
+        }
+        _message.value = "Sessão salva: ${Reading.duration(seconds)}" + if (pages > 0) ", $pages páginas." else "."
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -609,6 +750,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     favorites = dao.allFavoritesOnce(),
                     control = dao.allControlOnce(),
                     weekly = dao.allWeeklyOnce(),
+                    books = dao.allBooksOnce(),
+                    sessions = dao.allSessionsOnce(),
+                    bookNotes = dao.allBookNotesOnce(),
+                    readingGoals = prefs.readingGoals.value,
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -691,7 +836,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertControl(c.control)
                         dao.insertWeekly(c.weekly)
                     }
+                    // backup sem a parte de leitura (versões antigas) não apaga a estante
+                    if (c.hasReading) {
+                        dao.deleteAllSessions()
+                        dao.deleteAllBookNotes()
+                        dao.deleteAllBooks()
+                        dao.insertBooks(c.books)
+                        dao.insertSessions(c.sessions)
+                        dao.insertBookNotes(c.bookNotes)
+                    }
                 }
+                c.readingGoals?.let(prefs::setReadingGoals)
+                if (c.hasReading) prefs.setReadingTimer(null)
                 prefs.setOnboarded()
                 _message.value = "Backup restaurado: ${c.items.size} itens, ${c.days} dias com registro."
             } catch (e: Exception) {
