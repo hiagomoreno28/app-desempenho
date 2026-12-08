@@ -110,6 +110,7 @@ private data class Draft(
             frequency = item.frequency,
             timesPerWeek = if (item.frequency == Frequency.TimesPerWeek) (times.toIntOrNull() ?: 3).coerceIn(1, 7) else 0,
             weekdays = if (item.frequency == Frequency.Weekdays && item.weekdays == 0) 0b1111111 else item.weekdays,
+            milestones = if (t == ItemType.YesNo || t == ItemType.Rating || parseNumber(goal) == null || (t == ItemType.Counter && item.goalWeekly)) "" else item.milestones,
             aggregation = when (t) {
                 ItemType.Counter -> if (item.aggregation == Aggregation.Last) Aggregation.Sum else item.aggregation
                 ItemType.Rating -> Aggregation.Average
@@ -283,6 +284,11 @@ fun ItemEditorScreen(
                 DayPeriod.entries.forEach { p ->
                     FilterChip(selected = item.dayPeriod == p, onClick = { set { it.copy(dayPeriod = p) } }, label = { Text(p.label) })
                 }
+            }
+
+            SlotsSection(item) { n -> set { n } }
+            if (item.type == ItemType.Counter || item.type == ItemType.Number) {
+                MilestonesSection(item, parseNumber(d.goal)) { n -> set { n } }
             }
 
             SectionHeader("Avançado") {

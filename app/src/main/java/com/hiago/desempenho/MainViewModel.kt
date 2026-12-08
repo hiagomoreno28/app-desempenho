@@ -514,6 +514,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 dao.updateItem(clean)
             }
+            if (clean.slots.isNotBlank() || item.id != 0L) Reminders.scheduleSlots(getApplication())
         }
     }
 

@@ -143,7 +143,10 @@ object Backup {
                     .put("essential", i.essential)
                     .put("createdAt", LocalDate.ofEpochDay(i.createdDay).toString())
                     .put("position", i.position)
-                    .put("archived", i.archived),
+                    .put("archived", i.archived)
+                    .put("slots", i.slots)
+                    .put("milestones", i.milestones)
+                    .put("slotReminder", i.slotReminder),
             )
         }
         val entries = JSONArray()
@@ -757,6 +760,9 @@ object Backup {
                     ?: LocalDate.now().toEpochDay(),
                 position = o.optInt("position", i),
                 archived = o.optBoolean("archived", false),
+                slots = Slots.format(Slots.parse(o.optString("slots"))),
+                milestones = Slots.formatMilestones(Slots.parseMilestones(o.optString("milestones"))),
+                slotReminder = o.optBoolean("slotReminder", false),
             )
         }
         val entries = mutableListOf<Entry>()

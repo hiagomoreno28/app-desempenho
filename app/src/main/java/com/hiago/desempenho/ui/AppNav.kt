@@ -58,6 +58,7 @@ import com.hiago.desempenho.ui.money.MoneyScreen
 import com.hiago.desempenho.ui.onboarding.OnboardingScreen
 import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
+import com.hiago.desempenho.ui.today.MorningScreen
 import com.hiago.desempenho.ui.diary.DiaryScreen
 import com.hiago.desempenho.ui.diary.DiaryTab
 import com.hiago.desempenho.ui.diary.MindSection
@@ -108,6 +109,7 @@ private object Route {
     const val FOCUS = "leitura-foco"
     const val BODY = "corpo"
     const val TASKS = "tarefas"
+    const val MORNING = "manha"
     /** Revisão de flashcards: id do baralho, 0 = todos. */
     fun review(deckId: Long?) = "revisar:${deckId ?: 0}"
     fun deck(id: Long) = "baralho:$id"
@@ -132,6 +134,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val firstSteps by prefs.firstSteps.collectAsStateWithLifecycle()
     val tip by prefs.tip.collectAsStateWithLifecycle()
     val sawProgress by prefs.sawProgress.collectAsStateWithLifecycle()
+    val onlyMissing by prefs.onlyMissing.collectAsStateWithLifecycle()
+    val routine by prefs.routine.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
     var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
     var mindSection by rememberSaveable { mutableStateOf(MindSection.Diario) }
@@ -156,6 +160,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             BackupScreen(vm, prefs, onBack = ::pop, state = state, onDemo = if (state.demo) null else { { vm.startDemo(); stack = emptyList() } })
             return
         }
+        route == Route.MORNING -> { MorningScreen(state, vm, onClose = ::pop); return }
         route == Route.REMINDERS -> { RemindersScreen(prefs, vm, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
@@ -390,6 +395,10 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onControl = { diaryTab = DiaryTab.Controle; mindSection = MindSection.Diario; tab = Tab.Diario },
                 readingCard = readingCard,
                 bodyCard = bodyCard,
+                routine = routine,
+                onlyMissing = onlyMissing,
+                onOnlyMissing = prefs::setOnlyMissing,
+                onMorning = { push(Route.MORNING) },
                 tasksCard = {
                     TasksTodayCard(
                         state = state,

@@ -44,6 +44,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hiago.desempenho.data.ObstacleOutcome
+import com.hiago.desempenho.data.DayDigest
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.hiago.desempenho.data.Review
 import com.hiago.desempenho.data.ReviewKind
 import com.hiago.desempenho.ui.components.AppCard
@@ -120,9 +123,16 @@ fun ReviewSheet(
     onSave: (Review) -> Unit,
     onControl: (() -> Unit)?,
     onDismiss: () -> Unit,
+    /** O dia em números: preenche a revisão da noite quando ela ainda está vazia. */
+    digest: DayDigest? = null,
+    /** Cria uma tarefa para amanhã com o texto escolhido. */
+    onTomorrow: ((String) -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val base = initial ?: Review(day, kind)
+    val base = initial ?: Review(day, kind).let {
+        if (kind == ReviewKind.Evening && digest != null) it.copy(good = digest.goodText, missed = digest.missedText) else it
+    }
+    var carried by rememberSaveable { mutableStateOf(listOf<String>()) }
     var intention by rememberSaveable { mutableStateOf(base.intention) }
     var obstacle by rememberSaveable { mutableStateOf(base.obstacle) }
     var response by rememberSaveable { mutableStateOf(base.response) }
@@ -170,6 +180,7 @@ fun ReviewSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = DesempenhoTheme.colors.textSecondary,
                 )
+                if (digest != null) DigestBox(digest)
                 if (morning != null && morning.obstacle.isNotBlank()) {
                     AppCard {
                         Text("Obstáculo previsto de manhã", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
@@ -190,6 +201,17 @@ fun ReviewSheet(
                 Field(good, { good = it }, "1. O que fiz bem hoje?", lines = 2)
                 Field(bad, { bad = it }, "2. Onde errei?", lines = 2)
                 Field(missed, { missed = it }, "3. O que deixei de fazer?", lines = 2)
+                if (digest != null && onTomorrow != null && digest.carry.isNotEmpty()) {
+                    Text("Para amanhã", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Toque para virar tarefa de amanhã.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesempenhoTheme.colors.textSecondary,
+                    )
+                    TomorrowChips(digest.carry.take(8), carried) { t ->
+                        if (t !in carried) { carried = carried + t; onTomorrow(t) }
+                    }
+                }
                 if (onControl != null) {
                     TextButton(onClick = { onSave(result()); onControl() }) { Text("Algo te incomodou? Separar o que depende de você") }
                 }
@@ -281,4 +303,42 @@ private fun summary(r: Review): String = if (r.kind == ReviewKind.Morning) {
 @Composable
 private fun Dot(on: Boolean, color: androidx.compose.ui.graphics.Color) {
     Box(Modifier.size(10.dp).background(if (on) color else DesempenhoTheme.colors.track, CircleShape))
+}
+
+/** "Seu dia em números" no topo da revisão da noite. */
+@Composable
+private fun DigestBox(d: DayDigest) {
+    val colors = DesempenhoTheme.colors
+    AppCard(padding = 12) {
+        Text("Seu dia em números", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        Spacer(Modifier.size(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf(
+                "${d.done}/${d.total}" to "itens",
+                "${d.tasksDone}" to "tarefas",
+                "${d.focusMinutes}" to "min de foco",
+                String.format(java.util.Locale.forLanguageTag("pt-BR"), "R$ %.0f", d.spent) to "gastos",
+            ).forEach { (v, l) ->
+                Column(Modifier.weight(1f)) {
+                    Text(v, style = MaterialTheme.typography.titleMedium)
+                    Text(l, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TomorrowChips(options: List<String>, chosen: List<String>, onPick: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { t ->
+            FilterChip(
+                selected = t in chosen,
+                onClick = { onPick(t) },
+                label = { Text(if (t in chosen) "✓ $t" else "+ $t", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
 }

@@ -77,6 +77,11 @@ import com.hiago.desempenho.data.Entry
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.ItemType
 import com.hiago.desempenho.data.Logic
+import com.hiago.desempenho.data.NextAction
+import com.hiago.desempenho.data.DayDigest
+import com.hiago.desempenho.data.Slots
+import com.hiago.desempenho.data.Task
+import androidx.compose.material3.FilterChip
 import com.hiago.desempenho.ui.ItemText
 import com.hiago.desempenho.ui.components.CheckCircle
 import com.hiago.desempenho.ui.components.CheckState
@@ -141,6 +146,13 @@ fun TodayScreen(
     studyCard: (@Composable () -> Unit)? = null,
     /** Primeiros passos e dicas de quem acabou de começar; null = não mostra. */
     intro: (@Composable () -> Unit)? = null,
+    /** Horário de acordar e de dormir, em minutos do dia (Ajustes › Horários do dia). */
+    routine: Pair<Int, Int> = (6 * 60 + 30) to (23 * 60),
+    /** "Só o que falta": esconde frase, feitos, o que não é para hoje e os gastos. */
+    onlyMissing: Boolean = false,
+    onOnlyMissing: (Boolean) -> Unit = {},
+    /** Abre a rotina da manhã guiada. */
+    onMorning: () -> Unit = {},
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -221,6 +233,33 @@ fun TodayScreen(
         override fun open(item: Item) = onOpen(item.id)
     }
 
+    val minute = rememberMinute()
+    val nextActions = if (day != state.today) emptyList() else NextAction.pick(
+        minute = minute,
+        wake = routine.first,
+        sleep = routine.second,
+        morningDone = state.review(state.today, ReviewKind.Morning)?.isEmpty == false,
+        eveningDone = state.review(state.today, ReviewKind.Evening)?.isEmpty == false,
+        pending = scheduled.filter { !handled(it) }.map { NextAction.Pending(it, state.entry(it.id, day)?.takeIf { e -> !e.skipped }?.value) },
+        tasks = state.tasks,
+        today = state.today,
+    )
+    fun act(a: NextAction.Action) {
+        when (a.kind) {
+            NextAction.Kind.Morning -> onMorning()
+            NextAction.Kind.Evening -> sheet = Sheet.StoicReview(ReviewKind.Evening)
+            NextAction.Kind.Task -> state.task(a.taskId)?.let { vm.toggleTask(it) }
+            else -> state.items.firstOrNull { it.id == a.itemId }?.let { i ->
+                when (i.type) {
+                    ItemType.YesNo -> actions.toggle(i)
+                    ItemType.Counter, ItemType.Number -> actions.openValue(i)
+                    ItemType.Rating -> actions.open(i)
+                }
+            }
+        }
+    }
+    val hideExtras = onlyMissing && day == state.today
+
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
@@ -253,12 +292,13 @@ fun TodayScreen(
             }
         }
         if (day == state.today && intro != null) item(key = "intro") { intro() }
+        if (nextActions.isNotEmpty()) item(key = "proxima") { NextActionCard(nextActions, ::act) }
         if (day == state.today) {
-            item(key = "frase") {
+            if (!hideExtras) item(key = "frase") {
                 val q = Stoic.quoteOf(state.today)
                 QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
             }
-            item(key = "revisoes") {
+            if (!hideExtras) item(key = "revisoes") {
                 ReviewsCard(
                     morning = state.review(state.today, ReviewKind.Morning),
                     evening = state.review(state.today, ReviewKind.Evening),
@@ -301,7 +341,19 @@ fun TodayScreen(
             }
             return@LazyColumn
         }
-        item(key = "resumo") { DaySummary(state.loggingStreak, doneCount, scheduled.size, complete) }
+        item(key = "resumo") {
+            Column {
+                DaySummary(state.loggingStreak, doneCount, scheduled.size, complete)
+                if (day == state.today) {
+                    FilterChip(
+                        selected = onlyMissing,
+                        onClick = { onOnlyMissing(!onlyMissing) },
+                        label = { Text("Só o que falta") },
+                        modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp),
+                    )
+                }
+            }
+        }
 
         val pendingAll = scheduled.filter { !handled(it) || it.id in lingering }
         if (scheduled.isEmpty()) {
@@ -332,7 +384,26 @@ fun TodayScreen(
             }
         }
         val done = scheduled.filter { handled(it) && it.id !in lingering }
-        if (done.isNotEmpty()) {
+        if (hideExtras) {
+            val hidden = listOfNotNull(
+                "frase e revisões",
+                done.size.takeIf { it > 0 }?.let { if (it == 1) "1 feito" else "$it feitos" },
+                off.size.takeIf { it > 0 }?.let { "$it fora de hoje" },
+                "gastos do dia",
+            )
+            item(key = "escondidos") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Escondidos: " + hidden.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesempenhoTheme.colors.textSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onOnlyMissing(false) }) { Text("Mostrar tudo") }
+                }
+            }
+        }
+        if (done.isNotEmpty() && !hideExtras) {
             item(key = "h-feitos") {
                 CollapsibleHeader(
                     if (day == state.today) "Feitos hoje · ${done.size}" else "Feitos · ${done.size}",
@@ -341,13 +412,13 @@ fun TodayScreen(
             }
             if (showDone || pendingAll.isEmpty()) rows(done, state, day, actions)
         }
-        if (off.isNotEmpty()) {
+        if (off.isNotEmpty() && !hideExtras) {
             item(key = "h-fora") {
                 CollapsibleHeader("Não é para hoje · ${off.size}", open = showOff || scheduled.isEmpty()) { showOff = !showOff }
             }
             if (showOff || scheduled.isEmpty()) rows(off, state, day, actions)
         }
-        item(key = "gastos") {
+        if (!hideExtras) item(key = "gastos") {
             DayMoney(
                 spent = state.money.filter { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) }.sumOf { it.amount },
                 count = state.money.count { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) },
@@ -416,6 +487,17 @@ fun TodayScreen(
             onSave = vm::saveReview,
             onControl = onControl,
             onDismiss = { sheet = null },
+            digest = if (s.kind != ReviewKind.Evening) null else DayDigest.of(
+                day = state.today,
+                scheduled = state.items.filter {
+                    it.createdDay <= state.today && (Logic.isScheduled(it, state.today) || state.entry(it.id, state.today) != null)
+                },
+                entries = state.entries,
+                tasks = state.tasks,
+                pomodoros = state.pomodoros,
+                spent = state.money.filter { it.day == state.today && it.kind == MoneyKind.Expense }.sumOf { it.amount },
+            ),
+            onTomorrow = { title -> vm.saveTask(Task(title = title, dueDay = state.today + 1, createdDay = state.today)) },
         )
         Sheet.Diary -> DayNoteSheet(
             note = state.notes[day] ?: DayNote(day),
@@ -500,7 +582,7 @@ private fun TodayRow(
                 emoji = item.icon,
                 color = color,
                 name = item.name,
-                support = Forja.label(entry) ?: ItemText.support(item, byDay, day, today),
+                support = Forja.label(entry) ?: (ItemText.support(item, byDay, day, today) + ItemText.schedule(item, value, day == today)),
                 badge = when {
                     Forja.isFromForja(entry) -> "FORJA"
                     challenge -> "DESAFIO"
