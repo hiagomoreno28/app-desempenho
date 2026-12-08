@@ -64,4 +64,37 @@ class ProdTest {
         assertEquals(task.id, back.pomodoros.single().taskId)
         assertEquals(listOf("Lançar site", "Treinar 4x"), back.weekPlans.single().priorities)
     }
+
+    private fun item(id: Long, area: Long?, unit: String, type: ItemType = ItemType.Counter, agg: Aggregation = Aggregation.Sum, archived: Boolean = false) =
+        Item(id = id, areaId = area, name = "i$id", type = type, unit = unit, aggregation = agg, archived = archived, createdDay = d, position = id.toInt())
+
+    @Test fun unidadesDeTempo() {
+        assertEquals(1.0, Prod.minutesFactor("min")!!, 0.0)
+        assertEquals(1.0, Prod.minutesFactor(" Minutos ")!!, 0.0)
+        assertEquals(1.0 / 60, Prod.minutesFactor("h")!!, 1e-9)
+        assertEquals(1.0 / 60, Prod.minutesFactor("horas")!!, 1e-9)
+        assertEquals(null, Prod.minutesFactor("págs"))
+        assertEquals(null, Prod.minutesFactor(""))
+    }
+
+    @Test fun itensDoFoco() {
+        val items = listOf(
+            item(1, 3, "h"), item(2, 3, "págs"), item(3, 3, "min"), item(4, 2, "h"),
+            item(5, 3, "h", archived = true), item(6, 3, "h", ItemType.Rating), item(7, 3, "h", ItemType.Number, Aggregation.Last),
+        )
+        assertEquals(listOf(1L, 3L), Prod.focusItems(items, 3).map { it.id })
+        assertTrue(Prod.focusItems(items, null).isEmpty())
+        assertEquals(1L, Prod.focusItem(items, 3, null)) // primeiro em min/h
+        assertEquals(3L, Prod.focusItem(items, 3, 3)) // o escolhido
+        assertEquals(null, Prod.focusItem(items, 3, 0)) // "não contar"
+        assertEquals(1L, Prod.focusItem(items, 3, 4)) // escolhido de outra área: volta ao primeiro
+        assertEquals(null, Prod.focusItem(items, 1, null))
+    }
+
+    @Test fun somaOFocoNoDia() {
+        assertEquals(0.42, Prod.addFocus(item(1, 3, "h"), null, 25)!!, 1e-9)
+        assertEquals(1.5, Prod.addFocus(item(1, 3, "h"), 1.0, 30)!!, 1e-9)
+        assertEquals(70.0, Prod.addFocus(item(3, 3, "min"), 45.0, 25)!!, 1e-9)
+        assertEquals(null, Prod.addFocus(item(2, 3, "págs"), 10.0, 25))
+    }
 }
