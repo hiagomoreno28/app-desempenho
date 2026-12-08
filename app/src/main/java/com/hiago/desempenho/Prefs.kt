@@ -40,6 +40,40 @@ class Prefs(context: Context) {
         _onboarded.value = true
     }
 
+    /** Horário em que a pessoa acorda e dorme (minutos do dia): próxima ação, rotina e silêncio dos lembretes. */
+    private val _routine = MutableStateFlow(sp.getInt("acorda", 6 * 60 + 30) to sp.getInt("dorme", 23 * 60))
+    val routine: StateFlow<Pair<Int, Int>> = _routine.asStateFlow()
+
+    fun setRoutine(wake: Int, sleep: Int) {
+        sp.edit().putInt("acorda", wake).putInt("dorme", sleep).apply()
+        _routine.value = wake to sleep
+    }
+
+    /** Não avisar entre a hora de dormir e a de acordar. */
+    private val _quiet = MutableStateFlow(sp.getBoolean("silencio", true))
+    val quiet: StateFlow<Boolean> = _quiet.asStateFlow()
+    fun setQuiet(v: Boolean) { sp.edit().putBoolean("silencio", v).apply(); _quiet.value = v }
+
+    /** Avisar das assinaturas que vão renovar. */
+    private val _subsReminder = MutableStateFlow(sp.getBoolean("lembrete_assinaturas", true))
+    val subsReminder: StateFlow<Boolean> = _subsReminder.asStateFlow()
+    fun setSubsReminder(v: Boolean) { sp.edit().putBoolean("lembrete_assinaturas", v).apply(); _subsReminder.value = v }
+
+    /** Cartão "Primeiros passos" em Hoje: só para quem acabou de passar pelo primeiro uso, até fechar ou concluir. */
+    private val _firstSteps = MutableStateFlow(sp.getBoolean("primeiros_passos", false))
+    val firstSteps: StateFlow<Boolean> = _firstSteps.asStateFlow()
+    fun setFirstSteps(v: Boolean) { sp.edit().putBoolean("primeiros_passos", v).apply(); _firstSteps.value = v }
+
+    /** Aba Progresso já foi aberta (um dos primeiros passos). */
+    private val _sawProgress = MutableStateFlow(sp.getBoolean("viu_progresso", false))
+    val sawProgress: StateFlow<Boolean> = _sawProgress.asStateFlow()
+    fun setSawProgress() { if (!_sawProgress.value) { sp.edit().putBoolean("viu_progresso", true).apply(); _sawProgress.value = true } }
+
+    /** Dica da tela Hoje que aparece agora (0, 1, 2); -1 = já viu todas. Começa em -1 para quem já usava o app. */
+    private val _tip = MutableStateFlow(sp.getInt("dica", -1))
+    val tip: StateFlow<Int> = _tip.asStateFlow()
+    fun setTip(v: Int) { sp.edit().putInt("dica", v).apply(); _tip.value = v }
+
     /** As caixinhas padrão já foram criadas uma vez (não recria se a pessoa apagar todas). */
     val accountsSeeded: Boolean get() = sp.getBoolean("caixinhas_ok", false)
     fun setAccountsSeeded() { sp.edit().putBoolean("caixinhas_ok", true).apply() }
@@ -243,6 +277,8 @@ class Prefs(context: Context) {
                 reviewAt = sp.getInt("lembrete_revisao_hora", d.reviewAt),
                 reading = sp.getBoolean("lembrete_leitura", d.reading),
                 readingAt = sp.getInt("lembrete_leitura_hora", d.readingAt),
+                morning = sp.getBoolean("lembrete_manha", d.morning),
+                morningAt = sp.getInt("lembrete_manha_hora", d.morningAt),
             )
         },
     )
@@ -251,7 +287,8 @@ class Prefs(context: Context) {
     fun setDailyReminders(r: com.hiago.desempenho.data.DailyReminders) {
         sp.edit().putBoolean("lembrete_habitos", r.habits).putInt("lembrete_habitos_hora", r.habitsAt)
             .putBoolean("lembrete_revisao", r.review).putInt("lembrete_revisao_hora", r.reviewAt)
-            .putBoolean("lembrete_leitura", r.reading).putInt("lembrete_leitura_hora", r.readingAt).apply()
+            .putBoolean("lembrete_leitura", r.reading).putInt("lembrete_leitura_hora", r.readingAt)
+            .putBoolean("lembrete_manha", r.morning).putInt("lembrete_manha_hora", r.morningAt).apply()
         _dailyReminders.value = r
     }
 

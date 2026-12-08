@@ -112,7 +112,10 @@ fun InsightsScreen(
     onSaveWeekly: (WeeklyReview) -> Unit = {},
     /** Planejamento da semana, logo abaixo da revisão de domingo. */
     weekPlan: @Composable () -> Unit = {},
+    /** Avisado quando a aba aparece (primeiros passos). */
+    onShown: () -> Unit = {},
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { onShown() }
     val thisWeek = Stoic.weekStart(state.today)
     val budget = remember(state.money, state.moneyCategories, state.today) {
         Discipline.budgetShare(Money.summary(state.money, state.moneyCategories, Money.month(state.today), state.today))

@@ -1,6 +1,12 @@
 package com.hiago.desempenho.ui.onboarding
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.hiago.desempenho.Reminders
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,51 +53,99 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.hiago.desempenho.data.Body
+import com.hiago.desempenho.data.Starter
+import com.hiago.desempenho.data.StartPlan
+import com.hiago.desempenho.ui.body.TimeStepper
+import com.hiago.desempenho.ui.components.AppCard
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 
 /** Como a pessoa quer começar. */
 enum class Start(val emoji: String, val title: String, val text: String) {
-    Painel("🗂️", "Usar as áreas do painel", "5 áreas e 15 itens prontos: saúde, trabalho, estudos, conteúdo e relações. Dá para editar tudo depois."),
-    Zero("✨", "Começar do zero", "Você cria as suas áreas e itens."),
-    Backup("💾", "Restaurar um backup", "De outro celular ou do painel web (arquivo .json)."),
-    Exemplo("👀", "Só dar uma olhada", "Abre o app com dados de exemplo. Nada é salvo."),
+    Sugestoes("🧭", "Com sugestões", "Escolho minhas áreas e o app sugere hábitos com metas. Recomendado."),
+    Zero("✨", "Do zero", "Lista vazia. Eu crio cada hábito."),
+    Backup("💾", "Restaurar backup", "Tenho um arquivo .json do Desempenho ou do Painel da Vida."),
+    Exemplo("👀", "Só olhar um exemplo", "9 semanas inventadas para conhecer o app. Nada é salvo."),
 }
 
+private const val STEPS = 5
+
 /**
- * Primeiro uso em 3 telas: boas-vindas, como começar, e um resumo de como registrar.
- * [onFinish] recebe a escolha; Backup e Exemplo saem direto da segunda tela.
+ * Primeiro uso em até 5 passos: boas-vindas, como começar, áreas, hábitos sugeridos e o horário do dia
+ * com os lembretes. "Do zero" pula áreas e hábitos; backup e exemplo saem no segundo passo.
  */
 @Composable
-fun OnboardingScreen(onFinish: (Start) -> Unit) {
+fun OnboardingScreen(onFinish: (Start, StartPlan?) -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var choice by rememberSaveable { mutableIntStateOf(Start.Painel.ordinal) }
-    BackHandler(enabled = page > 0) { page-- }
+    var choice by rememberSaveable { mutableIntStateOf(Start.Sugestoes.ordinal) }
+    var picked by remember { mutableStateOf(Starter.defaults()) }
+    var wake by rememberSaveable { mutableIntStateOf(6 * 60 + 30) }
+    var sleep by rememberSaveable { mutableIntStateOf(23 * 60) }
+    var morning by rememberSaveable { mutableStateOf(true) }
+    var evening by rememberSaveable { mutableStateOf(true) }
+    var pending by rememberSaveable { mutableStateOf(true) }
+    var water by rememberSaveable { mutableStateOf(false) }
+    val start = Start.entries[choice]
+    fun back() { page = if (page == 4 && start == Start.Zero) 1 else page - 1 }
+    BackHandler(enabled = page > 0) { back() }
+    val context = LocalContext.current
+    var waiting by remember { mutableStateOf<StartPlan?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        waiting?.let { onFinish(start, it) }
+        waiting = null
+    }
+    fun finish(p: StartPlan) {
+        val wants = p.morning || p.evening || p.pending || p.water
+        if (wants && Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(context)) {
+            waiting = p
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else onFinish(start, p)
+    }
+    fun plan() = StartPlan(if (start == Start.Sugestoes) picked else emptyMap(), wake, sleep, morning, evening, pending, water)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
-            Dots(page, 3, Modifier.align(Alignment.CenterHorizontally))
+            Steps(page)
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (page > 0) Text("PASSO ${page + 1} DE $STEPS", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary)
                 when (page) {
                     0 -> Welcome()
-                    1 -> Choose(Start.entries[choice]) { choice = it.ordinal }
-                    else -> HowTo()
+                    1 -> Choose(start) { choice = it.ordinal }
+                    2 -> Areas(picked) { picked = it }
+                    3 -> Habits(picked) { picked = it }
+                    else -> Routine(
+                        wake, { wake = it }, sleep, { sleep = it },
+                        morning, { morning = it }, evening, { evening = it }, pending, { pending = it }, water, { water = it },
+                        summary = if (start == Start.Sugestoes) "${picked.size} áreas, ${Starter.count(picked)} hábitos" else null,
+                    )
                 }
             }
-            val start = Start.entries[choice]
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (page > 0) TextButton(onClick = { page-- }) { Text("Voltar") }
+                if (page == 0) {
+                    TextButton(onClick = { onFinish(Start.Backup, null) }) { Text("Já uso: restaurar backup") }
+                } else {
+                    TextButton(onClick = ::back) { Text("Voltar") }
+                }
                 Spacer(Modifier.weight(1f))
                 Button(
                     onClick = {
                         when {
-                            page == 1 && (start == Start.Backup || start == Start.Exemplo) -> onFinish(start)
-                            page < 2 -> page++
-                            else -> onFinish(start)
+                            page == 1 && (start == Start.Backup || start == Start.Exemplo) -> onFinish(start, null)
+                            page == 1 && start == Start.Zero -> page = 4
+                            page < 4 -> page++
+                            else -> finish(plan())
                         }
                     },
+                    enabled = !(page == 2 && picked.isEmpty()),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
@@ -99,8 +153,10 @@ fun OnboardingScreen(onFinish: (Start) -> Unit) {
                             page == 0 -> "Começar"
                             page == 1 && start == Start.Backup -> "Escolher arquivo"
                             page == 1 && start == Start.Exemplo -> "Ver exemplo"
-                            page == 1 -> "Continuar"
-                            else -> "Ir para Hoje"
+                            page == 2 -> "Continuar com ${picked.size} áreas"
+                            page == 3 -> "Continuar com ${Starter.count(picked)} hábitos"
+                            page == 4 -> "Abrir o app"
+                            else -> "Continuar"
                         },
                     )
                 }
@@ -111,30 +167,18 @@ fun OnboardingScreen(onFinish: (Start) -> Unit) {
 
 @Composable
 private fun ColumnScope.Welcome() {
-    Spacer(Modifier.height(32.dp))
-    Logo(Modifier.size(112.dp).align(Alignment.CenterHorizontally))
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(16.dp))
+    Logo(Modifier.size(88.dp))
+    Text("Sua vida inteira, num app só", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
     Text(
-        "Desempenho",
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth(),
-        textAlign = TextAlign.Center,
-    )
-    Text(
-        "Hábitos e números da sua vida num lugar só. Registre em segundos, veja o que está puxando o resto para baixo.",
+        "Hábitos, corpo, mente, estudo e dinheiro. Você registra em segundos e o app mostra o que está funcionando.",
         style = MaterialTheme.typography.bodyLarge,
         color = DesempenhoTheme.colors.textSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
     )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        "🔒  Tudo fica só neste celular. Sem conta, sem internet.",
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Spacer(Modifier.height(4.dp))
+    Tip("🔒", "Tudo fica no seu celular", "Sem conta, sem nuvem, funciona sem internet.")
+    Tip("🧭", "Diz qual é a próxima ação", "Pelo horário e pelo que ainda falta no dia.")
+    Tip("🔗", "Mostra o que muda o quê", "Sono, foco, humor e gastos cruzados semana a semana.")
 }
 
 @Composable
@@ -142,13 +186,12 @@ private fun ColumnScope.Choose(current: Start, onSelect: (Start) -> Unit) {
     Text("Como quer começar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
     Start.entries.forEach { s ->
         val on = s == current
-        val primary = MaterialTheme.colorScheme.primary
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                .border(2.dp, if (on) primary else Color.Transparent, RoundedCornerShape(16.dp))
+                .border(2.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(16.dp))
                 .semantics { selected = on }
                 .clickable(role = Role.RadioButton) { onSelect(s) }
                 .padding(16.dp),
@@ -164,19 +207,115 @@ private fun ColumnScope.Choose(current: Start, onSelect: (Start) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.HowTo() {
-    Text("Registrar é direto na lista", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+private fun ColumnScope.Areas(picked: Map<String, Set<String>>, onChange: (Map<String, Set<String>>) -> Unit) {
+    Text("Quais áreas da vida você quer acompanhar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
     Text(
-        "Não tem botão de salvar: cada toque já fica gravado.",
+        "Cada área ganha 2 ou 3 hábitos sugeridos. Dá para mudar tudo depois.",
         style = MaterialTheme.typography.bodyLarge,
         color = DesempenhoTheme.colors.textSecondary,
     )
-    Tip("👆", "Toque no círculo", "marca um hábito como feito. Nos contadores, use − e +.")
-    Tip("👉", "Deslize para a direita", "conclui de uma vez (o contador vai até a meta do dia).")
-    Tip("👈", "Deslize para a esquerda", "pula o dia de propósito, sem quebrar a sequência.")
-    Tip("✋", "Segure o item", "para nota, editar ou arquivar. Toque no nome para ver o histórico.")
-    Tip("💾", "Faça backup de vez em quando", "em Ajustes › Backup. O app avisa se passar de 2 semanas.")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Starter.packs.forEach { p ->
+            val on = p.key in picked
+            FilterChip(
+                selected = on,
+                onClick = {
+                    onChange(if (on) picked - p.key else picked + (p.key to p.suggestions.filter { it.on }.map { it.key }.toSet()))
+                },
+                label = { Text("${p.icon} ${p.name}", style = MaterialTheme.typography.bodyLarge) },
+                modifier = Modifier.heightIn(min = 44.dp),
+            )
+        }
+    }
+    val names = Starter.packs.filter { it.key in picked }.flatMap { p -> p.suggestions.filter { it.key in picked.getValue(p.key) }.map { it.name } }
+    if (names.isNotEmpty()) {
+        AppCard {
+            Text("VOCÊ VAI COMEÇAR COM", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary)
+            Text(
+                if (names.size <= 6) names.joinToString(", ") + "." else names.take(6).joinToString(", ") + " e mais ${names.size - 6}.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Habits(picked: Map<String, Set<String>>, onChange: (Map<String, Set<String>>) -> Unit) {
+    Text("Ajuste os hábitos sugeridos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    Text("Comece com poucos. As metas mudam depois em Ajustes › Áreas e itens.", style = MaterialTheme.typography.bodyMedium, color = DesempenhoTheme.colors.textSecondary)
+    Starter.packs.filter { it.key in picked }.forEach { p ->
+        Text("${p.icon} ${p.name}".uppercase(), style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        AppCard(padding = 4) {
+            p.suggestions.forEach { s ->
+                val on = s.key in picked.getValue(p.key)
+                fun toggle() {
+                    val set = picked.getValue(p.key)
+                    onChange(picked + (p.key to if (on) set - s.key else set + s.key))
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Switch) { toggle() }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${s.icon} ${s.name}", style = MaterialTheme.typography.bodyLarge)
+                        Text(s.label, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+                    }
+                    Switch(checked = on, onCheckedChange = { toggle() })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Routine(
+    wake: Int, onWake: (Int) -> Unit, sleep: Int, onSleep: (Int) -> Unit,
+    morning: Boolean, onMorning: (Boolean) -> Unit, evening: Boolean, onEvening: (Boolean) -> Unit,
+    pending: Boolean, onPending: (Boolean) -> Unit, water: Boolean, onWater: (Boolean) -> Unit,
+    summary: String?,
+) {
+    Text("Que horas é o seu dia?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    AppCard {
+        TimeStepper("Acordo", wake, onWake)
+        TimeStepper("Durmo", sleep, onSleep)
+        Text("Usado na próxima ação e para não avisar de madrugada.", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+    }
+    Text("LEMBRETES", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
+    AppCard(padding = 4) {
+        SwitchLine("Rotina da manhã", "Frase, hábitos e intenção · ${Body.clock(wake + 30)}", morning, onMorning)
+        SwitchLine("Itens pendentes", "Só se faltar algo · 20:00", pending, onPending)
+        SwitchLine("Revisão da noite", "Já vem pré-preenchida · 21:30", evening, onEvening)
+        SwitchLine("Beber água", "A cada 2 h, das 9h às 21h", water, onWater)
+    }
+    val count = listOf(morning, pending, evening, water).count { it }
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(
+                "Tudo pronto: " + listOfNotNull(summary, if (count == 1) "1 lembrete" else "$count lembretes").joinToString(", "),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            if (count > 0) {
+                Text("O Android vai pedir permissão para notificar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchLine(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Switch) { onChange(!checked) }.padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }
 
 @Composable
@@ -191,15 +330,14 @@ private fun Tip(emoji: String, title: String, text: String) {
     }
 }
 
+/** Barras do progresso dos passos. */
 @Composable
-private fun Dots(page: Int, count: Int, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        repeat(count) { i ->
+private fun Steps(page: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(STEPS) { i ->
             Box(
-                Modifier
-                    .size(width = if (i == page) 24.dp else 8.dp, height = 8.dp)
-                    .clip(CircleShape)
-                    .background(if (i == page) MaterialTheme.colorScheme.primary else DesempenhoTheme.colors.track),
+                Modifier.weight(1f).height(4.dp).clip(CircleShape)
+                    .background(if (i <= page) MaterialTheme.colorScheme.primary else DesempenhoTheme.colors.track),
             )
         }
     }

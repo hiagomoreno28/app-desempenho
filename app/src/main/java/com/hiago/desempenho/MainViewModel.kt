@@ -50,6 +50,8 @@ import com.hiago.desempenho.data.MoodLog
 import com.hiago.desempenho.data.Pomodoro
 import com.hiago.desempenho.data.Project
 import com.hiago.desempenho.data.Prod
+import com.hiago.desempenho.data.Starter
+import com.hiago.desempenho.data.StartPlan
 import com.hiago.desempenho.data.Counting
 import com.hiago.desempenho.data.DailyReminders
 import com.hiago.desempenho.data.Task
@@ -335,6 +337,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 dao.insertAreas(c.areas)
                 dao.insertItems(c.items)
             }
+        }
+    }
+
+    /**
+     * Fim do primeiro uso: cria as áreas e os hábitos escolhidos (só com o app vazio), guarda os horários
+     * do dia, liga os lembretes e ativa os primeiros passos e as dicas em Hoje.
+     */
+    fun applyStarter(plan: StartPlan) {
+        prefs.setRoutine(plan.wake, plan.sleep)
+        prefs.setDailyReminders(
+            prefs.dailyReminders.value.copy(
+                morning = plan.morning, morningAt = (plan.wake + 30) % 1440,
+                habits = plan.pending, review = plan.evening,
+            ),
+        )
+        prefs.setBodyReminders(prefs.bodyReminders.value.copy(water = plan.water))
+        prefs.setFirstSteps(true)
+        prefs.setTip(0)
+        viewModelScope.launch {
+            if (plan.choice.isNotEmpty() && dao.allItemsOnce().isEmpty() && dao.allAreasOnce().isEmpty()) {
+                val c = Starter.content(plan.choice, today.value)
+                db.withTransaction {
+                    dao.insertAreas(c.areas)
+                    dao.insertItems(c.items)
+                }
+            }
+            prefs.setOnboarded()
+            Reminders.rescheduleAll(getApplication())
         }
     }
 
@@ -1007,6 +1037,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         put(item.id, day, Counting.add(dao.entry(item.id, day)?.takeIf { !it.skipped }?.value, amount), false)
         return item
     }
+
+    /** Horários do dia (acordar e dormir): a rotina da manhã acompanha a hora de acordar. */
+    fun setRoutine(wake: Int, sleep: Int) {
+        val old = prefs.routine.value.first
+        prefs.setRoutine(wake, sleep)
+        val d = prefs.dailyReminders.value
+        if (d.morningAt == (old + 30) % 1440) prefs.setDailyReminders(d.copy(morningAt = (wake + 30) % 1440))
+        Reminders.rescheduleAll(getApplication())
+    }
+
+    /** Mostra uma mensagem curta (Snackbar). */
+    fun say(text: String) { _message.value = text }
 
     fun setDailyReminders(r: DailyReminders) {
         prefs.setDailyReminders(r)

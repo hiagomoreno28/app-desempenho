@@ -46,4 +46,15 @@ class NudgesTest {
         assertTrue(Nudges.readToday(listOf(ReadingSession(day = d, seconds = 600)), d))
         assertFalse(Nudges.readToday(listOf(ReadingSession(day = d - 1, seconds = 600)), d))
     }
+
+    @Test fun silencioDaNoite() {
+        val sleep = 23 * 60; val wake = 6 * 60 + 30
+        assertTrue(Nudges.quiet(23 * 60 + 30, sleep, wake))
+        assertTrue(Nudges.quiet(2 * 60, sleep, wake))
+        assertFalse(Nudges.quiet(6 * 60 + 30, sleep, wake))
+        assertFalse(Nudges.quiet(12 * 60, sleep, wake))
+        assertTrue(Nudges.quiet(3 * 60, 1 * 60, 7 * 60)) // dorme depois da meia-noite
+        assertFalse(Nudges.quiet(23 * 60, 1 * 60, 7 * 60))
+        assertFalse(Nudges.quiet(5, 0, 0))
+    }
 }
