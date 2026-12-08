@@ -98,6 +98,7 @@ fun MoneyScreen(
     onOpenList: () -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { vm.ensureMoneyCategories() }
     val todayMonth = Money.month(state.today)
@@ -142,6 +143,8 @@ fun MoneyScreen(
             }
 
             BudgetCard(summary, isCurrent = month == todayMonth, onSetBudget = { editCategory = state.moneyCategories.firstOrNull() })
+            BillsCard(state, onPay = { vm.payRecurring(it) })
+            PatrimonyCard(state)
 
             IncomeCard(
                 summary,
@@ -154,6 +157,7 @@ fun MoneyScreen(
             GoalsRow(summary, goals) { editGoals = true }
 
             SectionHeader("Orçamento por categoria")
+            BudgetAlert(state)
             AppCard(padding = 0) {
                 val cats = state.moneyCategories.filter { !it.archived }
                 cats.forEachIndexed { i, c ->
@@ -218,6 +222,7 @@ fun MoneyScreen(
                     }
                 }
             }
+            ImportRow(onImport)
         }
         ExtendedFloatingActionButton(
             onClick = { sheet = MoneyEntry(day = state.today, amount = 0.0) },

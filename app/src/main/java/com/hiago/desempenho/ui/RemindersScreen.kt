@@ -53,6 +53,7 @@ fun RemindersScreen(prefs: Prefs, vm: MainViewModel, onBack: () -> Unit) {
     val body by prefs.bodyReminders.collectAsStateWithLifecycle()
     val quiet by prefs.quiet.collectAsStateWithLifecycle()
     val subs by prefs.subsReminder.collectAsStateWithLifecycle()
+    val moneyAlerts by prefs.moneyAlerts.collectAsStateWithLifecycle()
     val routine by prefs.routine.collectAsStateWithLifecycle()
     var blocked by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -133,6 +134,12 @@ fun RemindersScreen(prefs: Prefs, vm: MainViewModel, onBack: () -> Unit) {
                 Toggle("Assinaturas", "Às 9h, quando uma renovação está perto", subs) { on ->
                     turn(on) {
                         prefs.setSubsReminder(on)
+                        Reminders.scheduleSubscriptions(context)
+                    }
+                }
+                Toggle("Contas e orçamento", "Às 9h: conta fixa 2 dias antes e no dia; categoria que passou do limite", moneyAlerts) { on ->
+                    turn(on) {
+                        prefs.setMoneyAlerts(on)
                         Reminders.scheduleSubscriptions(context)
                     }
                 }

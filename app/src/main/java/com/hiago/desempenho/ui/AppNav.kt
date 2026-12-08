@@ -111,6 +111,7 @@ private object Route {
     const val TASKS = "tarefas"
     const val MORNING = "manha"
     const val REPORT = "relatorio"
+    const val STATEMENT = "extrato"
     /** Revisão de flashcards: id do baralho, 0 = todos. */
     fun review(deckId: Long?) = "revisar:${deckId ?: 0}"
     fun deck(id: Long) = "baralho:$id"
@@ -166,6 +167,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         route == Route.REPORT -> { com.hiago.desempenho.ui.insights.ReportScreen(state, onBack = ::pop); return }
         route == Route.REMINDERS -> { RemindersScreen(prefs, vm, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
+        route == Route.STATEMENT -> { com.hiago.desempenho.ui.money.StatementScreen(state, vm, onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
         route == Route.FOCUS -> {
             val msg by vm.message.collectAsStateWithLifecycle()
@@ -465,6 +467,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onOpenList = { push(Route.MONEY_LIST) },
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
+                onImport = { push(Route.STATEMENT) },
             )
             Tab.Diario -> DiaryScreen(
                 state = state,

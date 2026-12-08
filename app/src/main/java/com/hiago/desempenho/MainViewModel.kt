@@ -612,7 +612,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val group = if (installments > 1) dao.nextInstallmentGroup() else 0L
+            val st = state.value
+            val cat = st.moneyCategories.firstOrNull { it.id == entry.categoryId }
+            val before = Money.byCategory(Money.inMonth(st.money, Money.month(entry.day)))[entry.categoryId] ?: 0.0
             dao.insertMoneyEntries(Money.splitInstallments(entry, entry.amount, installments, group))
+            val budget = cat?.budget
+            val added = if (installments > 1) entry.amount / installments else entry.amount
+            if (entry.kind == MoneyKind.Expense && budget != null && budget > 0 && before <= budget && before + added > budget) {
+                _message.value = "${cat.name} passou do orçamento do mês: ${String.format(java.util.Locale.forLanguageTag("pt-BR"), "R$ %.0f de %.0f", before + added, budget)}."
+                return@launch
+            }
             _message.value = when {
                 installments > 1 -> "Lançado em $installments parcelas."
                 entry.kind == MoneyKind.Income -> "Entrada lançada."
@@ -1332,6 +1341,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteWish(w: Wish) {
         if (locked()) return
         viewModelScope.launch { dao.deleteWish(w.id) }
+    }
+
+    // ---------- extrato do banco ----------
+
+    fun importStatement(entries: List<MoneyEntry>, onDone: (Int) -> Unit = {}) {
+        if (locked()) return
+        if (entries.isEmpty()) return
+        viewModelScope.launch {
+            dao.insertMoneyEntries(entries)
+            _message.value = if (entries.size == 1) "1 lançamento importado." else "${entries.size} lançamentos importados."
+            onDone(entries.size)
+        }
     }
 
     // ---------- treinos e medidas ----------
