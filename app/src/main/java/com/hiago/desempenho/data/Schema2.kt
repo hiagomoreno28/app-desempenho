@@ -243,3 +243,14 @@ object Schema14 {
         } else it
     }
 }
+
+/** SQL da versão 15: metas com prazo por área. `SchemaTest` confere contra 15.json. */
+object Schema15 {
+    val plan: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `area_goals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `areaId` INTEGER NOT NULL, " +
+            "`title` TEXT NOT NULL, `itemId` INTEGER, `target` REAL NOT NULL, `unit` TEXT NOT NULL, `startDay` INTEGER NOT NULL, " +
+            "`endDay` INTEGER NOT NULL, `manual` REAL NOT NULL, `doneDay` INTEGER, `position` INTEGER NOT NULL)",
+    )
+
+    val statements: List<String> = Schema14.statements + plan
+}

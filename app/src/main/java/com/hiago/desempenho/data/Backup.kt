@@ -45,6 +45,9 @@ import java.time.LocalDate
  *   "plan": { "wishes": [ { "name": "...", "price": 3500, "saved": 800, "monthly": 400, "account": null, "added": "2026-12-07", "waitDays": 30 } ],
  *             "subscriptions": [ { "name": "...", "amount": 55.9, "cycle": "Monthly", "next": "2026-12-15", "category": 3, "remindDays": 3 } ] }
  *
+ *   "goals": [ { "area": 1, "title": "Estudar 20 h em dezembro", "item": 4, "target": 20, "unit": "h",
+ *                "start": "2026-12-01", "end": "2026-12-31", "manual": 0, "done": null } ]
+ *
  * As fotos de progresso ficam só no celular e não entram no backup.
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
@@ -96,7 +99,9 @@ object Backup {
         val languages: List<LanguageEntry> = emptyList(),
         val wishes: List<Wish> = emptyList(),
         val subscriptions: List<Subscription> = emptyList(),
+        val areaGoals: List<AreaGoal> = emptyList(),
     ) {
+        val hasGoals: Boolean get() = areaGoals.isNotEmpty()
         val hasPlan: Boolean get() = wishes.isNotEmpty() || subscriptions.isNotEmpty()
         val hasStudy: Boolean
             get() = decks.isNotEmpty() || cards.isNotEmpty() || courses.isNotEmpty() || studySessions.isNotEmpty() || languages.isNotEmpty()
@@ -284,6 +289,7 @@ object Backup {
             .put("prod", prodJson(content))
             .put("study", studyJson(content))
             .put("plan", planJson(content))
+            .put("goals", goalsJson(content))
             .toString(2)
     }
 
@@ -392,6 +398,41 @@ object Backup {
             )
         }
         return JSONObject().put("decks", decks).put("cards", cards).put("courses", courses).put("sessions", sessions).put("languages", languages)
+    }
+
+    private fun goalsJson(content: Content): JSONArray {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        val arr = JSONArray()
+        content.areaGoals.forEach { g ->
+            arr.put(
+                JSONObject().put("area", g.areaId).put("title", g.title).put("item", g.itemId ?: JSONObject.NULL)
+                    .put("target", g.target).put("unit", g.unit).put("start", day(g.startDay)).put("end", day(g.endDay))
+                    .put("manual", g.manual).put("done", g.doneDay?.let(::day) ?: JSONObject.NULL).put("position", g.position),
+            )
+        }
+        return arr
+    }
+
+    private fun readGoals(root: JSONObject, areaIds: Map<Long, Long>, itemIds: Map<Long, Long>): List<AreaGoal> {
+        val arr = root.optJSONArray("goals") ?: return emptyList()
+        fun optDay(o: JSONObject, k: String) = if (!o.has(k) || o.isNull(k)) null else o.optString(k).takeIf { it.isNotEmpty() }?.let(::parseDay)
+        val out = mutableListOf<AreaGoal>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val area = optLong(o, "area")?.let { areaIds[it] } ?: continue
+            val title = o.optString("title").trim()
+            val target = o.optDouble("target", 0.0)
+            val start = optDay(o, "start") ?: continue
+            val end = optDay(o, "end") ?: continue
+            if (title.isEmpty() || target.isNaN() || target <= 0 || end < start) continue
+            out += AreaGoal(
+                id = (out.size + 1).toLong(), areaId = area, title = title,
+                itemId = optLong(o, "item")?.let { itemIds[it] }, target = target, unit = o.optString("unit"),
+                startDay = start, endDay = end, manual = o.optDouble("manual", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                doneDay = optDay(o, "done"), position = o.optInt("position", i),
+            )
+        }
+        return out
     }
 
     private fun planJson(content: Content): JSONObject {
@@ -1000,6 +1041,7 @@ object Backup {
             projects = prod.projects, tasks = prod.tasks, pomodoros = prod.pomodoros, weekPlans = prod.plans,
             decks = study.decks, cards = study.cards, courses = study.courses, studySessions = study.sessions, languages = study.languages,
             wishes = wishes, subscriptions = subscriptions,
+            areaGoals = readGoals(root, areaIds, itemIds),
         )
     }
 

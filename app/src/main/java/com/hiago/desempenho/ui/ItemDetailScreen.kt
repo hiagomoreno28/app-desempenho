@@ -226,6 +226,19 @@ fun ItemDetailScreen(
                 )
             }
 
+            AppCard {
+                val year = remember(byDay, today) { com.hiago.desempenho.data.Heatmap.year(item, byDay, today) }
+                Text("No ano", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(12.dp))
+                com.hiago.desempenho.ui.components.YearGrid(year, color)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${diasText(year.loggedDays)} com registro · melhor sequência: ${diasText(year.bestStreak)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesempenhoTheme.colors.textSecondary,
+                )
+            }
+
             val history = byDay.values.sortedByDescending { it.day }.take(60)
             if (history.isNotEmpty()) {
                 AppCard {
