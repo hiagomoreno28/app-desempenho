@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.hiago.desempenho.data.Body
 import com.hiago.desempenho.data.Fast
+import com.hiago.desempenho.data.Plan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,9 +34,10 @@ object Reminders {
     const val SLEEP = "sono"
     const val FAST = "jejum"
     const val FOCUS = "foco"
+    const val SUBS = "assinaturas"
     private const val EXTRA_KIND = "tipo"
 
-    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; else -> 103 }
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; else -> 103 }
 
     fun canNotify(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -89,11 +91,21 @@ object Reminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timer.endsAt, pending(context, FOCUS))
     }
 
+    /** Confere as renovações todo dia às 9h, se houver alguma assinatura ativa. */
+    fun scheduleSubscriptions(context: Context) {
+        val dao = (context.applicationContext as DesempenhoApp).db.dao()
+        CoroutineScope(Dispatchers.IO).launch {
+            if (dao.allSubscriptionsOnce().none { it.active }) cancel(context, SUBS)
+            else at(context, SUBS, Body.nextDaily(LocalDateTime.now(), 9 * 60))
+        }
+    }
+
     /** Reagenda tudo (boot, atualização do app, ajustes mudados). */
     fun rescheduleAll(context: Context) {
         scheduleWater(context)
         scheduleSleep(context)
         scheduleFocus(context, (context.applicationContext as DesempenhoApp).prefs.focusTimer.value)
+        scheduleSubscriptions(context)
         val dao = (context.applicationContext as DesempenhoApp).db.dao()
         CoroutineScope(Dispatchers.IO).launch { scheduleFast(context, dao.runningFast()) }
     }
@@ -167,6 +179,27 @@ class ReminderReceiver : BroadcastReceiver() {
             Reminders.SLEEP -> {
                 Reminders.notify(context, Reminders.SLEEP, "Hora de desacelerar 🌙", "Telas de lado: a noite de sono começa agora.")
                 Reminders.scheduleSleep(context)
+            }
+            Reminders.SUBS -> {
+                val result = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val today = LocalDate.now().toEpochDay()
+                        val soon = Plan.renewingSoon(app.db.dao().allSubscriptionsOnce(), today)
+                        if (soon.isNotEmpty()) {
+                            val first = soon.first()
+                            Reminders.notify(
+                                context, Reminders.SUBS,
+                                if (soon.size == 1) "${first.name} renova ${Plan.inDays(first.nextDay, today)}"
+                                else "${soon.size} assinaturas renovam em breve",
+                                soon.joinToString(" · ") { "${it.name} " + String.format(java.util.Locale.forLanguageTag("pt-BR"), "R$ %.2f", it.amount) },
+                            )
+                        }
+                        Reminders.scheduleSubscriptions(context)
+                    } finally {
+                        result.finish()
+                    }
+                }
             }
             Reminders.FOCUS -> {
                 val t = app.prefs.focusTimer.value

@@ -58,6 +58,9 @@ import com.hiago.desempenho.data.Deck
 import com.hiago.desempenho.data.LanguageEntry
 import com.hiago.desempenho.data.Study
 import com.hiago.desempenho.data.StudySession
+import com.hiago.desempenho.data.Plan
+import com.hiago.desempenho.data.Subscription
+import com.hiago.desempenho.data.Wish
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -128,6 +131,10 @@ data class AppState(
     val studySessions: List<StudySession> = emptyList(),
     /** Diário de idiomas, do mais novo para o mais antigo. */
     val languages: List<LanguageEntry> = emptyList(),
+    /** Desejos: os não comprados primeiro, na ordem. */
+    val wishes: List<Wish> = emptyList(),
+    /** Assinaturas pela próxima renovação. */
+    val subscriptions: List<Subscription> = emptyList(),
 ) {
     fun deck(id: Long?): Deck? = id?.let { d -> decks.firstOrNull { it.id == d } }
     fun course(id: Long?): Course? = id?.let { c -> courses.firstOrNull { it.id == c } }
@@ -222,9 +229,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), projects = p, tasks = t, pomodoros = po, weekPlans = w)
     }
 
-    private val studyFlow = combine(dao.decks(), dao.cards(), dao.courses(), dao.studySessions(), dao.languageEntries()) { d, c, co, s, l ->
-        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), decks = d, cards = c, courses = co, studySessions = s, languages = l)
-    }
+    private val studyFlow = combine(
+        combine(dao.decks(), dao.cards(), dao.courses(), dao.studySessions(), dao.languageEntries()) { d, c, co, s, l ->
+            Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), decks = d, cards = c, courses = co, studySessions = s, languages = l)
+        },
+        dao.wishes(),
+        dao.subscriptions(),
+    ) { c, w, s -> c.copy(wishes = w, subscriptions = s) }
 
     /** Corpo, Mente, Produtividade e Estudo juntos (o combine aceita no máximo 5 fluxos). */
     private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow, studyFlow) { b, m, p, st ->
@@ -232,6 +243,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             moods = m.moods, gratitude = m.gratitude, breath = m.breath,
             projects = p.projects, tasks = p.tasks, pomodoros = p.pomodoros, weekPlans = p.weekPlans,
             decks = st.decks, cards = st.cards, courses = st.courses, studySessions = st.studySessions, languages = st.languages,
+            wishes = st.wishes, subscriptions = st.subscriptions,
         )
     }
 
@@ -251,7 +263,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             water = bd.water, sleep = bd.sleep, fasts = bd.fasts, photos = bd.photos,
             moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath,
             projects = bd.projects, tasks = bd.tasks, pomodoros = bd.pomodoros, weekPlans = bd.weekPlans,
-            decks = bd.decks, cards = bd.cards, courses = bd.courses, studySessions = bd.studySessions, languages = bd.languages), demo = false)
+            decks = bd.decks, cards = bd.cards, courses = bd.courses, studySessions = bd.studySessions, languages = bd.languages,
+            wishes = bd.wishes, subscriptions = bd.subscriptions), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -296,6 +309,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         courses = c.courses.sortedWith(compareBy({ it.status == CourseStatus.Done }, { it.position }, { it.id })),
         studySessions = c.studySessions.sortedWith(compareByDescending<StudySession> { it.day }.thenByDescending { it.id }),
         languages = c.languages.sortedWith(compareByDescending<LanguageEntry> { it.day }.thenByDescending { it.id }),
+        wishes = c.wishes.sortedWith(compareBy({ it.boughtDay != null }, { it.position }, { it.id })),
+        subscriptions = c.subscriptions.sortedWith(compareBy({ !it.active }, { it.nextDay }, { it.id })),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -328,6 +343,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshToday() {
         today.value = LocalDate.now().toEpochDay()
         applyDueRecurring()
+        renewSubscriptions()
         syncForja()
     }
 
@@ -527,6 +543,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         applyDueRecurring()
+        renewSubscriptions()
     }
 
     /** Lança um gasto/entrada/aporte; com [installments] > 1 vira uma linha por mês. */
@@ -1180,6 +1197,76 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteLanguageEntry(e.id) }
     }
 
+    // ---------- desejos e assinaturas ----------
+
+    fun saveWish(w: Wish) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = w.copy(name = w.name.trim(), note = w.note.trim())
+            if (clean.name.isEmpty() || clean.price <= 0) return@launch
+            dao.upsertWish(if (clean.id == 0L) clean.copy(position = dao.nextWishPosition(), addedDay = today.value) else clean)
+        }
+    }
+
+    fun setWishBought(w: Wish, bought: Boolean) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertWish(w.copy(boughtDay = if (bought) today.value else null)) }
+        if (bought) _message.value = "🎁 ${w.name}: comprado com o dinheiro já guardado."
+    }
+
+    fun deleteWish(w: Wish) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteWish(w.id) }
+    }
+
+    fun saveSubscription(s: Subscription) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = s.copy(name = s.name.trim(), note = s.note.trim())
+            if (clean.name.isEmpty() || clean.amount <= 0) return@launch
+            dao.upsertSubscription(clean)
+            Reminders.scheduleSubscriptions(getApplication())
+        }
+    }
+
+    fun deleteSubscription(s: Subscription) {
+        if (locked()) return
+        viewModelScope.launch {
+            dao.deleteSubscription(s.id)
+            Reminders.scheduleSubscriptions(getApplication())
+        }
+    }
+
+    /**
+     * Passa para a frente as assinaturas cuja data já passou; as com "lançar gasto" entram no
+     * Dinheiro a conferir, uma por renovação.
+     */
+    fun renewSubscriptions() {
+        if (demo.value != null) return
+        viewModelScope.launch {
+            val t = today.value
+            val due = dao.allSubscriptionsOnce().filter { it.active && it.nextDay < t }
+            if (due.isEmpty()) return@launch
+            val entries = mutableListOf<MoneyEntry>()
+            val updated = due.map { s ->
+                val (next, n) = Plan.catchUp(s, t)
+                if (s.autoLog) {
+                    for (k in 0 until n.coerceAtMost(12)) {
+                        entries += MoneyEntry(
+                            day = Plan.advance(s.nextDay, s.cycle, k), kind = MoneyKind.Expense, amount = s.amount,
+                            categoryId = s.categoryId, description = s.name, confirmed = false,
+                        )
+                    }
+                }
+                s.copy(nextDay = next)
+            }
+            db.withTransaction {
+                dao.upsertSubscriptions(updated)
+                if (entries.isNotEmpty()) dao.insertMoneyEntries(entries)
+            }
+        }
+    }
+
     // ---------- backup ----------
 
     fun exportTo(uri: Uri) {
@@ -1217,6 +1304,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     courses = dao.allCoursesOnce(),
                     studySessions = dao.allStudySessionsOnce(),
                     languages = dao.allLanguageEntriesOnce(),
+                    wishes = dao.allWishesOnce(),
+                    subscriptions = dao.allSubscriptionsOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -1349,6 +1438,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertCourses(c.courses)
                         dao.insertStudySessions(c.studySessions)
                         dao.insertLanguageEntries(c.languages)
+                    }
+                    // backup sem desejos e assinaturas (versões antigas) não apaga os atuais
+                    if (c.hasPlan) {
+                        dao.deleteAllWishes()
+                        dao.deleteAllSubscriptions()
+                        dao.insertWishes(c.wishes)
+                        dao.insertSubscriptions(c.subscriptions)
                     }
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)
