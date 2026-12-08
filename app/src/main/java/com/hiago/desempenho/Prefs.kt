@@ -80,6 +80,22 @@ class Prefs(context: Context) {
     val subsReminder: StateFlow<Boolean> = _subsReminder.asStateFlow()
     fun setSubsReminder(v: Boolean) { sp.edit().putBoolean("lembrete_assinaturas", v).apply(); _subsReminder.value = v }
 
+    /** Avisos do Dinheiro: contas fixas (2 dias antes e no dia) e categoria que passou do orçamento. */
+    private val _moneyAlerts = MutableStateFlow(sp.getBoolean("avisos_dinheiro", true))
+    val moneyAlerts: StateFlow<Boolean> = _moneyAlerts.asStateFlow()
+    fun setMoneyAlerts(v: Boolean) { sp.edit().putBoolean("avisos_dinheiro", v).apply(); _moneyAlerts.value = v }
+
+    /** Categorias já avisadas no mês ("202612:1,4"), para não repetir o aviso de orçamento. */
+    fun budgetWarned(month: Int): Set<Long> {
+        val raw = sp.getString("orcamento_avisado", "") ?: ""
+        if (!raw.startsWith("$month:")) return emptySet()
+        return raw.substringAfter(':').split(',').mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    fun setBudgetWarned(month: Int, ids: Set<Long>) {
+        sp.edit().putString("orcamento_avisado", "$month:" + ids.joinToString(",")).apply()
+    }
+
     /** Cartão "Primeiros passos" em Hoje: só para quem acabou de passar pelo primeiro uso, até fechar ou concluir. */
     private val _firstSteps = MutableStateFlow(sp.getBoolean("primeiros_passos", false))
     val firstSteps: StateFlow<Boolean> = _firstSteps.asStateFlow()

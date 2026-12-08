@@ -42,9 +42,11 @@ object Reminders {
     const val READING = "leitura"
     const val MORNING = "manha"
     const val SLOTS = "horarios"
+    const val BILLS = "contas"
+    const val BUDGET = "orcamento"
     private const val EXTRA_KIND = "tipo"
 
-    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; SLOTS -> 110; else -> 103 }
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; SLOTS -> 110; BILLS -> 111; BUDGET -> 112; else -> 103 }
 
     fun canNotify(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -98,12 +100,13 @@ object Reminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timer.endsAt, pending(context, FOCUS))
     }
 
-    /** Confere as renovações todo dia às 9h, se houver alguma assinatura ativa. */
+    /** Todo dia às 9h: renovações de assinaturas, contas fixas que vencem e orçamento estourado. */
     fun scheduleSubscriptions(context: Context) {
         val dao = (context.applicationContext as DesempenhoApp).db.dao()
         CoroutineScope(Dispatchers.IO).launch {
-            val on = (context.applicationContext as DesempenhoApp).prefs.subsReminder.value
-            if (!on || dao.allSubscriptionsOnce().none { it.active }) cancel(context, SUBS)
+            val prefs = (context.applicationContext as DesempenhoApp).prefs
+            val subs = prefs.subsReminder.value && dao.allSubscriptionsOnce().any { it.active }
+            if (!subs && !prefs.moneyAlerts.value) cancel(context, SUBS)
             else at(context, SUBS, Body.nextDaily(LocalDateTime.now(), 9 * 60))
         }
     }
@@ -186,6 +189,33 @@ object Reminders {
     }
 
     internal fun kindOf(intent: Intent): String? = intent.getStringExtra(EXTRA_KIND)
+}
+
+/** Contas fixas que vencem em 2 dias ou hoje e categorias que passaram do orçamento (uma vez por mês cada). */
+internal suspend fun moneyAlerts(context: Context, app: DesempenhoApp, today: Long) {
+    val dao = app.db.dao()
+    val money = dao.allMoneyEntriesOnce()
+    val bills = com.hiago.desempenho.data.MoneyAlerts.toRemind(
+        com.hiago.desempenho.data.MoneyAlerts.bills(dao.allRecurringOnce(), money, today),
+    )
+    if (bills.isNotEmpty()) {
+        Reminders.notify(
+            context, Reminders.BILLS,
+            if (bills.size == 1) "${bills[0].recurring.name} ${bills[0].whenText}" else "${bills.size} contas vencendo",
+            bills.joinToString(" · ") { it.recurring.name + " " + String.format(java.util.Locale.forLanguageTag("pt-BR"), "R$ %.2f", it.recurring.amount) + " (" + it.whenText + ")" },
+        )
+    }
+    val code = com.hiago.desempenho.data.Money.code(com.hiago.desempenho.data.Money.month(today))
+    val warned = app.prefs.budgetWarned(code)
+    val over = com.hiago.desempenho.data.MoneyAlerts.overBudget(dao.allMoneyCategoriesOnce(), money, today).filter { it.first.id !in warned }
+    if (over.isNotEmpty()) {
+        Reminders.notify(
+            context, Reminders.BUDGET,
+            if (over.size == 1) "${over[0].first.name} passou do orçamento" else "${over.size} categorias passaram do orçamento",
+            over.joinToString(" · ") { it.first.name + " +" + String.format(java.util.Locale.forLanguageTag("pt-BR"), "R$ %.0f", it.second) },
+        )
+        app.prefs.setBudgetWarned(code, warned + over.map { it.first.id })
+    }
 }
 
 /** Recebe os alarmes dos lembretes, o boot e a atualização do app. */
@@ -289,7 +319,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         val today = LocalDate.now().toEpochDay()
-                        val soon = Plan.renewingSoon(app.db.dao().allSubscriptionsOnce(), today)
+                        if (app.prefs.moneyAlerts.value) moneyAlerts(context, app, today)
+                        val soon = if (!app.prefs.subsReminder.value) emptyList() else Plan.renewingSoon(app.db.dao().allSubscriptionsOnce(), today)
                         if (soon.isNotEmpty()) {
                             val first = soon.first()
                             Reminders.notify(
