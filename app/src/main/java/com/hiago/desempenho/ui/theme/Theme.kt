@@ -12,7 +12,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-enum class ThemeMode(val label: String) { System("Sistema"), Light("Claro"), Dark("Escuro") }
+enum class ThemeMode(val label: String) { System("Sistema"), Light("Claro"), Dark("Escuro"), Black("Preto") }
 
 private val LightScheme = lightColorScheme(
     primary = Tokens.PrimaryLight,
@@ -66,6 +66,15 @@ private val DarkScheme = darkColorScheme(
     inversePrimary = Tokens.PrimaryLight,
 )
 
+/** Preto: o escuro com fundo totalmente preto (gasta menos bateria em telas OLED). */
+private val BlackScheme = DarkScheme.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0B0C0E),
+    surfaceContainer = Color(0xFF121417),
+)
+
 /** Cartões 16 dp; folhas 28 dp no topo (aplicado nas próprias folhas). */
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -80,11 +89,15 @@ fun DesempenhoTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () 
     val dark = when (mode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
-        ThemeMode.Dark -> true
+        ThemeMode.Dark, ThemeMode.Black -> true
     }
     CompositionLocalProvider(LocalExtraColors provides if (dark) DarkExtra else LightExtra) {
         MaterialTheme(
-            colorScheme = if (dark) DarkScheme else LightScheme,
+            colorScheme = when {
+                mode == ThemeMode.Black -> BlackScheme
+                dark -> DarkScheme
+                else -> LightScheme
+            },
             typography = AppTypography,
             shapes = AppShapes,
             content = content,

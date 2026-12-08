@@ -1,5 +1,8 @@
 package com.hiago.desempenho.ui
 
+import com.hiago.desempenho.ui.today.FirstStep
+import com.hiago.desempenho.ui.today.FirstStepsCard
+import com.hiago.desempenho.ui.today.TipCard
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import com.hiago.desempenho.data.ReviewKind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
@@ -98,6 +104,7 @@ private object Route {
     const val NEW_ITEM = "novo"
     const val MONEY_LIST = "lancamentos"
     const val SETTINGS = "ajustes"
+    const val REMINDERS = "ajustes-lembretes"
     const val FOCUS = "leitura-foco"
     const val BODY = "corpo"
     const val TASKS = "tarefas"
@@ -122,6 +129,9 @@ private object Route {
 @Composable
 fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val firstSteps by prefs.firstSteps.collectAsStateWithLifecycle()
+    val tip by prefs.tip.collectAsStateWithLifecycle()
+    val sawProgress by prefs.sawProgress.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
     var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
     var mindSection by rememberSaveable { mutableStateOf(MindSection.Diario) }
@@ -142,7 +152,11 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     }
 
     when {
-        route == Route.BACKUP -> { BackupScreen(vm, prefs, onBack = ::pop); return }
+        route == Route.BACKUP -> {
+            BackupScreen(vm, prefs, onBack = ::pop, state = state, onDemo = if (state.demo) null else { { vm.startDemo(); stack = emptyList() } })
+            return
+        }
+        route == Route.REMINDERS -> { RemindersScreen(prefs, vm, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
         route == Route.FOCUS -> {
@@ -217,7 +231,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 SettingsScreen(
                     prefs = prefs,
                     hasData = state.daysWithEntries.isNotEmpty() && !state.demo,
-                    onDemo = { vm.startDemo(); pop() },
+                    onDemo = { vm.startDemo(); pop() }, // o exemplo agora fica em Backup e dados
                     onForjaSync = { vm.syncForja(announce = true) },
                     onBackup = { push(Route.BACKUP) },
                     onCatalog = { push(Route.CATALOG) },
@@ -225,6 +239,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     modifier = Modifier.fillMaxSize().padding(pad),
                     existingItems = state.items.map { it.name }.toSet(),
                     onAddChallenges = vm::addChallenges,
+                    onReminders = { push(Route.REMINDERS) },
+                    onRoutine = vm::setRoutine,
+                    onRestartTips = { prefs.setTip(0); vm.say("As dicas voltaram para a tela Hoje.") },
                 )
             }
             return
@@ -293,10 +310,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         if (state.items.isNotEmpty() || state.archived.isNotEmpty() || state.areas.isNotEmpty()) {
             LaunchedEffect(Unit) { prefs.setOnboarded() }
         } else {
-            OnboardingScreen { start ->
+            OnboardingScreen { start, plan ->
                 when (start) {
-                    Start.Painel -> { vm.applyDefaults(); prefs.setOnboarded() }
-                    Start.Zero -> prefs.setOnboarded()
+                    Start.Sugestoes, Start.Zero -> vm.applyStarter(plan ?: return@OnboardingScreen)
                     Start.Backup -> push(Route.BACKUP)
                     Start.Exemplo -> vm.startDemo()
                 }
@@ -392,6 +408,22 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                         )
                     }
                 },
+                intro = if (tip < 0 && !firstSteps) null else { {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (tip >= 0) TipCard(tip, prefs::setTip)
+                        if (firstSteps) {
+                            FirstStepsCard(
+                                listOf(
+                                    FirstStep("Criar suas áreas e hábitos", state.items.isNotEmpty()),
+                                    FirstStep("Marcar o primeiro hábito", state.daysWithEntries.isNotEmpty()),
+                                    FirstStep("Fazer a primeira revisão da noite", state.reviews.any { it.kind == ReviewKind.Evening }),
+                                    FirstStep("Ver seu painel em Progresso", sawProgress),
+                                ),
+                                onClose = { prefs.setFirstSteps(false) },
+                            )
+                        }
+                    }
+                } },
                 mindCard = {
                     MindTodayCard(
                         state = state,
@@ -464,7 +496,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     )
                 },
             )
-            Tab.Progresso -> InsightsScreen(state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly, weekPlan = { WeekPlanCard(state, vm) })
+            Tab.Progresso -> InsightsScreen(
+                onShown = prefs::setSawProgress,state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly, weekPlan = { WeekPlanCard(state, vm) })
         }
     }
 }

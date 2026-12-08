@@ -139,6 +139,8 @@ fun TodayScreen(
     tasksCard: (@Composable () -> Unit)? = null,
     /** Flashcards para revisar; null = não mostra. */
     studyCard: (@Composable () -> Unit)? = null,
+    /** Primeiros passos e dicas de quem acabou de começar; null = não mostra. */
+    intro: (@Composable () -> Unit)? = null,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -250,6 +252,7 @@ fun TodayScreen(
                 )
             }
         }
+        if (day == state.today && intro != null) item(key = "intro") { intro() }
         if (day == state.today) {
             item(key = "frase") {
                 val q = Stoic.quoteOf(state.today)

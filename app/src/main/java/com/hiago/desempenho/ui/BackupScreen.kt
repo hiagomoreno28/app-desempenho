@@ -1,5 +1,9 @@
 package com.hiago.desempenho.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.hiago.desempenho.AppState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +46,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
+fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit, state: AppState? = null, onDemo: (() -> Unit)? = null) {
     val snackbar = remember { SnackbarHostState() }
     val message by vm.message.collectAsStateWithLifecycle()
     val pending by vm.pendingImport.collectAsStateWithLifecycle()
@@ -66,7 +70,7 @@ fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Backup") },
+                title = { Text("Backup e dados") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
                 },
@@ -75,7 +79,7 @@ fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).padding(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
@@ -101,6 +105,33 @@ fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit) {
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Escolher arquivo de backup") }
+            }
+            if (state != null && !state.demo) {
+                Section(title = "O que tem no app", body = "Tudo guardado só neste celular.") {
+                    val stats = listOf(
+                        state.daysWithEntries.size to "dias registrados",
+                        state.items.size to "itens",
+                        state.money.size to "lançamentos",
+                        state.books.size to "livros",
+                        state.reviews.size to "revisões",
+                        state.pomodoros.size to "pomodoros",
+                    )
+                    stats.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            row.forEach { (n, label) ->
+                                Column(Modifier.weight(1f)) {
+                                    Text("%,d".format(n).replace(',', '.'), style = MaterialTheme.typography.titleLarge)
+                                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (onDemo != null) {
+                Section(title = "Ver dados de exemplo", body = "Conhecer o app com 9 semanas inventadas. Nada é salvo e seus dados continuam aqui.") {
+                    OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text("Abrir o exemplo") }
+                }
             }
         }
     }

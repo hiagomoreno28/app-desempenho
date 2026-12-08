@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.hiago.desempenho.data.Body
 import com.hiago.desempenho.data.Fast
+import com.hiago.desempenho.data.Nudges
 import com.hiago.desempenho.data.Plan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * Lembretes locais (água, hora de dormir e fim do jejum), pelo AlarmManager sem horário exato:
+ * Lembretes locais (água, sono, jejum, pomodoro, assinaturas, hábitos, revisão e leitura), pelo AlarmManager sem horário exato:
  * o Android pode atrasar alguns minutos para poupar bateria, o que basta aqui. Cada lembrete
  * agenda o próximo quando dispara; o boot e a atualização do app reagendam tudo.
  */
@@ -35,9 +36,13 @@ object Reminders {
     const val FAST = "jejum"
     const val FOCUS = "foco"
     const val SUBS = "assinaturas"
+    const val HABITS = "habitos"
+    const val REVIEW = "revisao"
+    const val READING = "leitura"
+    const val MORNING = "manha"
     private const val EXTRA_KIND = "tipo"
 
-    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; else -> 103 }
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; else -> 103 }
 
     fun canNotify(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -95,9 +100,20 @@ object Reminders {
     fun scheduleSubscriptions(context: Context) {
         val dao = (context.applicationContext as DesempenhoApp).db.dao()
         CoroutineScope(Dispatchers.IO).launch {
-            if (dao.allSubscriptionsOnce().none { it.active }) cancel(context, SUBS)
+            val on = (context.applicationContext as DesempenhoApp).prefs.subsReminder.value
+            if (!on || dao.allSubscriptionsOnce().none { it.active }) cancel(context, SUBS)
             else at(context, SUBS, Body.nextDaily(LocalDateTime.now(), 9 * 60))
         }
+    }
+
+    /** Hábitos pendentes, revisão da noite e leitura: um alarme por dia cada, no horário escolhido. */
+    fun scheduleDaily(context: Context) {
+        val r = (context.applicationContext as DesempenhoApp).prefs.dailyReminders.value
+        val now = LocalDateTime.now()
+        if (r.habits) at(context, HABITS, Body.nextDaily(now, r.habitsAt)) else cancel(context, HABITS)
+        if (r.review) at(context, REVIEW, Body.nextDaily(now, r.reviewAt)) else cancel(context, REVIEW)
+        if (r.reading) at(context, READING, Body.nextDaily(now, r.readingAt)) else cancel(context, READING)
+        if (r.morning) at(context, MORNING, Body.nextDaily(now, r.morningAt)) else cancel(context, MORNING)
     }
 
     /** Reagenda tudo (boot, atualização do app, ajustes mudados). */
@@ -106,6 +122,7 @@ object Reminders {
         scheduleSleep(context)
         scheduleFocus(context, (context.applicationContext as DesempenhoApp).prefs.focusTimer.value)
         scheduleSubscriptions(context)
+        scheduleDaily(context)
         val dao = (context.applicationContext as DesempenhoApp).db.dao()
         CoroutineScope(Dispatchers.IO).launch { scheduleFast(context, dao.runningFast()) }
     }
@@ -115,7 +132,7 @@ object Reminders {
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Lembretes", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Água, hora de dormir e fim do jejum"
+                    description = "Água, sono, jejum, hábitos, revisão e leitura"
                 },
             )
         }
@@ -123,6 +140,13 @@ object Reminders {
 
     fun notify(context: Context, kind: String, title: String, text: String) {
         if (!canNotify(context)) return
+        // silêncio da noite (o fim do pomodoro avisa sempre: a pessoa está acordada usando)
+        val prefs = (context.applicationContext as DesempenhoApp).prefs
+        if (kind != FOCUS && prefs.quiet.value) {
+            val (wake, sleep) = prefs.routine.value
+            val now = java.time.LocalTime.now()
+            if (Nudges.quiet(now.hour * 60 + now.minute, sleep, wake)) return
+        }
         ensureChannel(context)
         val open = PendingIntent.getActivity(
             context, codeOf(kind),
@@ -171,6 +195,44 @@ class ReminderReceiver : BroadcastReceiver() {
                             )
                         }
                         Reminders.scheduleWater(context)
+                    } finally {
+                        result.finish()
+                    }
+                }
+            }
+            Reminders.HABITS, Reminders.REVIEW, Reminders.READING, Reminders.MORNING -> {
+                val kind = Reminders.kindOf(intent)!!
+                val result = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val dao = app.db.dao()
+                        val today = LocalDate.now().toEpochDay()
+                        when (kind) {
+                            Reminders.HABITS -> {
+                                val pending = Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), today)
+                                if (pending.isNotEmpty()) {
+                                    Reminders.notify(
+                                        context, kind,
+                                        if (pending.size == 1) "Falta 1 item hoje ✅" else "Faltam ${pending.size} itens hoje ✅",
+                                        Nudges.names(pending),
+                                    )
+                                }
+                            }
+                            Reminders.MORNING -> {
+                                val pending = Nudges.morningItems(Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), today))
+                                Reminders.notify(
+                                    context, kind, "Bom dia ☀️ Rotina da manhã",
+                                    if (pending.isEmpty()) "Frase do dia e intenção: 2 minutos para começar bem." else "Frase, intenção e ${Nudges.names(pending)}.",
+                                )
+                            }
+                            Reminders.REVIEW -> if (!Nudges.eveningDone(dao.allReviewsOnce(), today)) {
+                                Reminders.notify(context, kind, "Revisão da noite 🌙", "O que foi bom, o que faltou e o que muda amanhã?")
+                            }
+                            else -> if (!Nudges.readToday(dao.allSessionsOnce(), today)) {
+                                Reminders.notify(context, kind, "Hora de ler 📖", "Algumas páginas antes de dormir?")
+                            }
+                        }
+                        Reminders.scheduleDaily(context)
                     } finally {
                         result.finish()
                     }

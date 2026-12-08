@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import com.hiago.desempenho.data.Counting
+import com.hiago.desempenho.ui.components.CountInRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -304,6 +306,8 @@ fun BreathTab(state: AppState, vm: MainViewModel, onStart: (BreathKind, Int) -> 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(1, 3, 5, 10, 15, 20).forEach { m -> FilterChip(selected = minutes == m, onClick = { minutes = m }, label = { Text("$m min") }) }
     }
+    var countItem by remember(state.items) { mutableStateOf(vm.countItemFor(Counting.Kind.Breath)) }
+    CountInRow(Counting.options(state.items, Counting.Kind.Breath), countItem, { countItem = it; vm.setCountItem(Counting.Kind.Breath, it) })
     BreathKind.entries.forEach { k ->
         AppCard(Modifier.clickable { onStart(k, minutes) }, padding = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {

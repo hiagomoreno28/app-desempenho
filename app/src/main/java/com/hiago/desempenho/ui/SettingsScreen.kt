@@ -33,6 +33,20 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hiago.desempenho.data.Body
+import com.hiago.desempenho.ui.body.TimeStepper
+import com.hiago.desempenho.ui.theme.ThemeMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,9 +70,19 @@ import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.ui.components.AppCard
 import com.hiago.desempenho.ui.components.SectionHeader
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
-import com.hiago.desempenho.ui.theme.ThemeMode
 
 const val RELEASE_URL = "https://github.com/hiagomoreno28/app-desempenho/releases/download/ultima/desempenho.apk"
+
+/** Uma linha dos Ajustes, com palavras extras para a busca. */
+private class SettingEntry(
+    val section: String,
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String?,
+    val keywords: String,
+    val onClick: () -> Unit,
+    val warn: Boolean = false,
+)
 
 @Composable
 fun SettingsScreen(
@@ -72,107 +96,172 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     existingItems: Set<String> = emptySet(),
     onAddChallenges: (Set<String>) -> Unit = {},
+    onReminders: () -> Unit = {},
+    onRoutine: (wake: Int, sleep: Int) -> Unit = { _, _ -> },
+    onRestartTips: () -> Unit = {},
 ) {
-    var challenges by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var challenges by remember { mutableStateOf(false) }
     if (challenges) {
         com.hiago.desempenho.ui.stoic.ChallengesDialog(existingItems, onAddChallenges) { challenges = false }
     }
+    var routineOpen by remember { mutableStateOf(false) }
     val theme by prefs.theme.collectAsStateWithLifecycle()
     val groupByArea by prefs.groupByArea.collectAsStateWithLifecycle()
+    val daily by prefs.dailyReminders.collectAsStateWithLifecycle()
+    val body by prefs.bodyReminders.collectAsStateWithLifecycle()
+    val routine by prefs.routine.collectAsStateWithLifecycle()
+    val last by prefs.lastBackup.collectAsStateWithLifecycle()
+    val forja by prefs.forja.collectAsStateWithLifecycle()
+    val forjaError by prefs.forjaError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     }
+    val today = remember { LocalDate.now().toEpochDay() }
+    val forjaLaunch = remember { context.packageManager.getLaunchIntentForPackage(Forja.PACKAGE) }
+    var query by rememberSaveable { mutableStateOf("") }
+
+    if (routineOpen) {
+        var wake by remember { mutableIntStateOf(routine.first) }
+        var sleep by remember { mutableIntStateOf(routine.second) }
+        AlertDialog(
+            onDismissRequest = { routineOpen = false },
+            title = { Text("Horários do dia") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimeStepper("Acordo", wake, { wake = it })
+                    TimeStepper("Durmo", sleep, { sleep = it })
+                    Text(
+                        "Usados na próxima ação, na rotina da manhã e no silêncio dos lembretes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DesempenhoTheme.colors.textSecondary,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { onRoutine(wake, sleep); routineOpen = false }) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { routineOpen = false }) { Text("Cancelar") } },
+        )
+    }
+
+    val activeReminders = listOf(daily.morning, daily.habits, daily.review, daily.reading, body.water, body.sleep, body.fastEnd).count { it }
+    val late = hasData && (last == null || today - last!! > BACKUP_LATE_DAYS)
+    val entries = buildList {
+        add(SettingEntry("Rotina", Icons.Rounded.Notifications, "Lembretes",
+            if (activeReminders == 0) "Nenhum ligado" else "$activeReminders ligados" + if (daily.morning) " · manhã ${Body.clock(daily.morningAt)}" else "",
+            "notificação aviso água sono jejum leitura revisão assinatura silêncio", onReminders))
+        add(SettingEntry("Rotina", Icons.Rounded.Schedule, "Horários do dia",
+            "Acordo ${Body.clock(routine.first)} · durmo ${Body.clock(routine.second)}", "acordar dormir rotina manhã noite", { routineOpen = true }))
+        add(SettingEntry("Organização", Icons.Rounded.Category, "Áreas e itens", "Criar, editar, cores, reordenar e arquivar", "hábito meta área cor", onAreasItems))
+        add(SettingEntry("Organização", Icons.Rounded.AcUnit, "Desafios de desconforto", "Banho frio, jejum, dia sem redes... na área Disciplina", "estoico disciplina", { challenges = true }))
+        add(SettingEntry("Privacidade e dados", Icons.Rounded.SaveAlt, "Backup e dados", backupText(last, today), "exportar restaurar importar exemplo json", onBackup, warn = late))
+        add(SettingEntry("Privacidade e dados", Icons.Rounded.FitnessCenter,
+            when {
+                forja != null -> "Forja conectado"
+                forjaError != null -> "Forja instalado, mas sem conexão"
+                else -> "Forja não encontrado"
+            },
+            when {
+                forja == null && forjaError != null -> "Motivo: $forjaError. Toque para tentar de novo."
+                forja == null -> "Com o Forja instalado, o treino terminado marca Academia sozinho."
+                forja!!.lastWorkout != null -> "Último treino lido: " + forjaTime(forja!!.lastWorkout!!) + ". Toque para ler agora."
+                else -> "Nenhum treino nos últimos 30 dias. Toque para ler agora."
+            },
+            "integração treino academia", onForjaSync, warn = forja == null && forjaError != null))
+        if (forjaLaunch != null) add(SettingEntry("Privacidade e dados", Icons.Rounded.FitnessCenter, "Abrir o Forja", null, "integração treino", { context.startActivity(forjaLaunch) }))
+        add(SettingEntry("Ajuda", Icons.Rounded.Lightbulb, "Rever as dicas", "As 3 dicas voltam para a tela Hoje", "tour ajuda tutorial", onRestartTips))
+        add(SettingEntry("Ajuda", Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova", "sobre versão atualizar", {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_URL)))
+        }))
+        add(SettingEntry("Ajuda", Icons.Rounded.Widgets, "Catálogo de componentes", "Todos os componentes nos temas", "design", onCatalog))
+    }
+    val q = query.trim().lowercase()
+    val shown = if (q.isEmpty()) entries else entries.filter { "${it.section} ${it.title} ${it.subtitle.orEmpty()} ${it.keywords}".lowercase().contains(q) }
+    val showLook = q.isEmpty() || "aparência tema escuro claro preto cor hoje agrupar".contains(q)
+
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionHeader("Organização")
-        AppCard(padding = 0) {
-            SettingsRow(Icons.Rounded.Category, "Áreas e itens", "Criar, editar, reordenar e arquivar", onAreasItems)
-            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            SettingsRow(Icons.Rounded.AcUnit, "Desafios de desconforto", "Banho frio, jejum, dia sem redes... na área Disciplina", onClick = { challenges = true })
-        }
-
-        SectionHeader("Aparência")
-        AppCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Palette, contentDescription = null, tint = DesempenhoTheme.colors.textSecondary)
-                Spacer(Modifier.width(12.dp))
-                Text("Tema", style = MaterialTheme.typography.bodyLarge)
-            }
-            Spacer(Modifier.padding(top = 12.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEachIndexed { i, m ->
-                    SegmentedButton(
-                        selected = theme == m,
-                        onClick = { prefs.setTheme(m) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                        icon = {},
-                    ) { Text(m.label) }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Buscar nos ajustes") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+        )
+        val sections = listOf("Rotina", "Organização", "Aparência", "Privacidade e dados", "Ajuda")
+        sections.forEach { section ->
+            if (section == "Aparência") {
+                if (showLook) {
+                    SectionHeader("Aparência")
+                    LookCard(theme, groupByArea, prefs)
                 }
+                return@forEach
             }
-            Spacer(Modifier.padding(top = 16.dp))
-            Text("Agrupar Hoje por", style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.padding(top = 8.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Período do dia", true to "Área").forEachIndexed { i, (v, label) ->
-                    SegmentedButton(
-                        selected = groupByArea == v,
-                        onClick = { prefs.setGroupByArea(v) },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        icon = {},
-                    ) { Text(label) }
+            val rows = shown.filter { it.section == section }
+            if (rows.isEmpty()) return@forEach
+            SectionHeader(section)
+            AppCard(padding = 0) {
+                rows.forEachIndexed { i, e ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    SettingsRow(e.icon, e.title, e.subtitle, e.onClick, warn = e.warn)
                 }
             }
         }
-
-        SectionHeader("Dados")
-        AppCard(padding = 0) {
-            val last by prefs.lastBackup.collectAsStateWithLifecycle()
-            val today = remember { LocalDate.now().toEpochDay() }
-            val late = hasData && (last == null || today - last!! > BACKUP_LATE_DAYS)
-            SettingsRow(Icons.Rounded.SaveAlt, "Backup", backupText(last, today), onBackup, warn = late)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            SettingsRow(Icons.Rounded.Visibility, "Ver dados de exemplo", "Conhecer o app com 9 semanas inventadas. Nada é salvo.", onDemo)
+        if (shown.isEmpty() && !showLook) {
+            Text("Nada encontrado para \"$query\".", color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(8.dp))
         }
+    }
+}
 
-        SectionHeader("Forja")
-        AppCard(padding = 0) {
-            val forja by prefs.forja.collectAsStateWithLifecycle()
-            val error by prefs.forjaError.collectAsStateWithLifecycle()
-            val f = forja
-            val launch = remember { context.packageManager.getLaunchIntentForPackage(Forja.PACKAGE) }
-            SettingsRow(
-                Icons.Rounded.FitnessCenter,
-                when {
-                    f != null -> "Forja conectado"
-                    error != null -> "Forja instalado, mas sem conexão"
-                    else -> "Forja não encontrado"
-                },
-                when {
-                    f == null && error != null -> "Motivo: $error. Toque para tentar de novo."
-                    f == null -> "Com o Forja instalado, o treino terminado marca Academia sozinho. Toque para procurar de novo."
-                    f.lastWorkout != null -> "Último treino lido: " + forjaTime(f.lastWorkout) + ". Toque para ler agora."
-                    else -> "Nenhum treino nos últimos 30 dias. Toque para ler agora."
-                },
-                onClick = onForjaSync,
-                warn = f == null && error != null,
+@Composable
+private fun LookCard(theme: ThemeMode, groupByArea: Boolean, prefs: Prefs) {
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Palette, contentDescription = null, tint = DesempenhoTheme.colors.textSecondary)
+            Spacer(Modifier.width(12.dp))
+            Text("Tema", style = MaterialTheme.typography.bodyLarge)
+        }
+        Spacer(Modifier.padding(top = 12.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            ThemeMode.entries.forEachIndexed { i, m ->
+                SegmentedButton(
+                    selected = theme == m,
+                    onClick = { prefs.setTheme(m) },
+                    shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                    icon = {},
+                ) { Text(m.label, maxLines = 1) }
+            }
+        }
+        if (theme == ThemeMode.Black) {
+            Text(
+                "Preto: fundo totalmente escuro, gasta menos bateria em telas OLED.",
+                style = MaterialTheme.typography.bodySmall,
+                color = DesempenhoTheme.colors.textSecondary,
+                modifier = Modifier.padding(top = 6.dp),
             )
-            if (launch != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                SettingsRow(Icons.Rounded.FitnessCenter, "Abrir o Forja", null, onClick = { context.startActivity(launch) })
+        }
+        Spacer(Modifier.padding(top = 16.dp))
+        Text("Agrupar Hoje por", style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.padding(top = 8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(false to "Período do dia", true to "Área").forEachIndexed { i, (v, label) ->
+                SegmentedButton(
+                    selected = groupByArea == v,
+                    onClick = { prefs.setGroupByArea(v) },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    icon = {},
+                ) { Text(label) }
             }
         }
-
-        SectionHeader("Sobre")
-        AppCard(padding = 0) {
-            SettingsRow(Icons.Rounded.Info, "Desempenho $version", "Baixar a versão mais nova", onClick = {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_URL)))
-            })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            SettingsRow(Icons.Rounded.Widgets, "Catálogo de componentes", "Todos os componentes nos dois temas", onCatalog)
-        }
+        Text(
+            "As cores de cada área mudam em Áreas e itens.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesempenhoTheme.colors.textSecondary,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 

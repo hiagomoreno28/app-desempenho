@@ -2,6 +2,8 @@
 
 package com.hiago.desempenho.ui.reading
 
+import com.hiago.desempenho.data.Counting
+import com.hiago.desempenho.ui.components.CountInRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -139,6 +141,12 @@ fun FocusScreen(state: AppState, prefs: Prefs, vm: MainViewModel, onBack: () -> 
                 )
             }
             Column(Modifier.fillMaxWidth()) { BookPicker(state.books, t.bookId, vm::setTimerBook) }
+            var countItem by remember(state.items) { mutableStateOf(vm.countItemFor(Counting.Kind.Reading)) }
+            CountInRow(
+                Counting.options(state.items, Counting.Kind.Reading), countItem,
+                { countItem = it; vm.setCountItem(Counting.Kind.Reading, it) },
+                hint = "Em páginas, conta as que você leu nesta sessão; em tempo, os minutos.",
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(
                     onClick = { if (t.running) vm.pauseReading() else vm.resumeReading() },

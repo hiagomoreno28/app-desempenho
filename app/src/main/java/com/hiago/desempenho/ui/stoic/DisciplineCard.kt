@@ -144,7 +144,7 @@ fun WeeklyCard(review: WeeklyReview?, isSunday: Boolean, onOpen: () -> Unit) {
 }
 
 @Composable
-fun WeeklyDialog(initial: WeeklyReview, onSave: (WeeklyReview) -> Unit, onDismiss: () -> Unit) {
+fun WeeklyDialog(initial: WeeklyReview, onSave: (WeeklyReview) -> Unit, onDismiss: () -> Unit, focus: List<Pair<String, String>> = emptyList()) {
     var win by remember { mutableStateOf(initial.win) }
     var fail by remember { mutableStateOf(initial.fail) }
     var rule by remember { mutableStateOf(initial.rule) }
@@ -153,6 +153,15 @@ fun WeeklyDialog(initial: WeeklyReview, onSave: (WeeklyReview) -> Unit, onDismis
         title = { Text("Revisão da semana") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (focus.isNotEmpty()) {
+                    Text("Foco da semana (pomodoro)", style = MaterialTheme.typography.labelLarge)
+                    focus.forEach { (label, time) ->
+                        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(time, style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                }
                 OutlinedTextField(win, { win = it }, Modifier.fillMaxWidth(), label = { Text("Vitória da semana") }, maxLines = 4)
                 OutlinedTextField(fail, { fail = it }, Modifier.fillMaxWidth(), label = { Text("Onde a disciplina falhou, e por quê") }, maxLines = 4)
                 OutlinedTextField(rule, { rule = it }, Modifier.fillMaxWidth(), label = { Text("Uma regra para a próxima semana") }, maxLines = 3)

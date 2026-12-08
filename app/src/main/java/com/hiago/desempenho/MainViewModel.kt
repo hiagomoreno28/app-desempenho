@@ -50,6 +50,10 @@ import com.hiago.desempenho.data.MoodLog
 import com.hiago.desempenho.data.Pomodoro
 import com.hiago.desempenho.data.Project
 import com.hiago.desempenho.data.Prod
+import com.hiago.desempenho.data.Starter
+import com.hiago.desempenho.data.StartPlan
+import com.hiago.desempenho.data.Counting
+import com.hiago.desempenho.data.DailyReminders
 import com.hiago.desempenho.data.Task
 import com.hiago.desempenho.data.WeekPlan
 import com.hiago.desempenho.data.Card
@@ -333,6 +337,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 dao.insertAreas(c.areas)
                 dao.insertItems(c.items)
             }
+        }
+    }
+
+    /**
+     * Fim do primeiro uso: cria as áreas e os hábitos escolhidos (só com o app vazio), guarda os horários
+     * do dia, liga os lembretes e ativa os primeiros passos e as dicas em Hoje.
+     */
+    fun applyStarter(plan: StartPlan) {
+        prefs.setRoutine(plan.wake, plan.sleep)
+        prefs.setDailyReminders(
+            prefs.dailyReminders.value.copy(
+                morning = plan.morning, morningAt = (plan.wake + 30) % 1440,
+                habits = plan.pending, review = plan.evening,
+            ),
+        )
+        prefs.setBodyReminders(prefs.bodyReminders.value.copy(water = plan.water))
+        prefs.setFirstSteps(true)
+        prefs.setTip(0)
+        viewModelScope.launch {
+            if (plan.choice.isNotEmpty() && dao.allItemsOnce().isEmpty() && dao.allAreasOnce().isEmpty()) {
+                val c = Starter.content(plan.choice, today.value)
+                db.withTransaction {
+                    dao.insertAreas(c.areas)
+                    dao.insertItems(c.items)
+                }
+            }
+            prefs.setOnboarded()
+            Reminders.rescheduleAll(getApplication())
         }
     }
 
@@ -785,6 +817,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             db.withTransaction {
                 dao.upsertSession(session)
+                if (session.id == 0L) countIn(Counting.Kind.Reading, session.day, session.seconds / 60.0, session.pages)
                 val book = session.bookId?.let { dao.book(it) }
                 if (book != null && session.id == 0L) {
                     val after = Reading.afterSession(book, session.endPage, today.value)
@@ -981,8 +1014,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveBreath(b: BreathSession) {
         if (!guard(b.day) || b.seconds <= 0) return
-        viewModelScope.launch { dao.upsertBreath(b) }
-        if (b.id == 0L) _message.value = "${b.kind.emoji} ${b.kind.label}: ${b.seconds / 60} min registrados."
+        viewModelScope.launch {
+            dao.upsertBreath(b)
+            if (b.id == 0L) {
+                val item = countIn(Counting.Kind.Breath, b.day, b.seconds / 60.0, 0)
+                _message.value = "${b.kind.emoji} ${b.kind.label}: ${b.seconds / 60} min registrados" + (item?.let { " em ${it.icon} ${it.name}." } ?: ".")
+            }
+        }
+    }
+
+    /** Item onde a respiração ou a leitura contam: o escolhido, senão o que tem o nome da atividade. */
+    fun countItemFor(kind: Counting.Kind): Long? = Counting.pick(state.value.items, kind, prefs.countItemChoice(kind))
+
+    fun setCountItem(kind: Counting.Kind, itemId: Long?) = prefs.setCountItemChoice(kind, itemId)
+
+    /** Soma a atividade no item escolhido para ela (minutos ou páginas). Devolve o item, se contou. */
+    private suspend fun countIn(kind: Counting.Kind, day: Long, minutes: Double, pages: Int): Item? {
+        val items = dao.allItemsOnce()
+        val id = Counting.pick(items, kind, prefs.countItemChoice(kind)) ?: return null
+        val item = items.firstOrNull { it.id == id } ?: return null
+        val amount = Counting.amount(item, minutes, pages) ?: return null
+        put(item.id, day, Counting.add(dao.entry(item.id, day)?.takeIf { !it.skipped }?.value, amount), false)
+        return item
+    }
+
+    /** Horários do dia (acordar e dormir): a rotina da manhã acompanha a hora de acordar. */
+    fun setRoutine(wake: Int, sleep: Int) {
+        val old = prefs.routine.value.first
+        prefs.setRoutine(wake, sleep)
+        val d = prefs.dailyReminders.value
+        if (d.morningAt == (old + 30) % 1440) prefs.setDailyReminders(d.copy(morningAt = (wake + 30) % 1440))
+        Reminders.rescheduleAll(getApplication())
+    }
+
+    /** Mostra uma mensagem curta (Snackbar). */
+    fun say(text: String) { _message.value = text }
+
+    fun setDailyReminders(r: DailyReminders) {
+        prefs.setDailyReminders(r)
+        Reminders.scheduleDaily(getApplication())
     }
 
     fun deleteBreath(b: BreathSession) {
