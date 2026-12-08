@@ -72,6 +72,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     existingItems: Set<String> = emptySet(),
     onAddChallenges: (Set<String>) -> Unit = {},
+    onDailyReminders: (com.hiago.desempenho.data.DailyReminders) -> Unit = {},
 ) {
     var challenges by remember { androidx.compose.runtime.mutableStateOf(false) }
     if (challenges) {
@@ -126,6 +127,10 @@ fun SettingsScreen(
                 }
             }
         }
+
+        SectionHeader("Lembretes")
+        val reminders by prefs.dailyReminders.collectAsStateWithLifecycle()
+        DailyRemindersCard(reminders, onDailyReminders)
 
         SectionHeader("Dados")
         AppCard(padding = 0) {
