@@ -312,6 +312,7 @@ fun NoteSheet(
     var page by rememberSaveable { mutableStateOf(initial.page?.toString() ?: "") }
     var bookId by rememberSaveable { mutableStateOf(initial.bookId) }
     var favorite by rememberSaveable { mutableStateOf(initial.favorite) }
+    var daily by rememberSaveable { mutableStateOf(initial.daily) }
     ReadingSheet(if (initial.id == 0L) "Nova anotação" else "Anotação", onDismiss) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteKind.entries.forEach { k ->
@@ -329,11 +330,18 @@ fun NoteSheet(
             Text("Favorita", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(favorite, { favorite = it })
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Na frase do dia", style = MaterialTheme.typography.bodyLarge)
+                Text("Aparece em Hoje, alternando com as frases estoicas.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(daily, { daily = it })
+        }
         SaveRow(
             onDelete = onDelete?.let { d -> { d(initial); onDismiss() } },
             enabled = text.isNotBlank(),
         ) {
-            onSave(initial.copy(kind = kind, text = text, page = page.toIntOrNull(), bookId = bookId, favorite = favorite))
+            onSave(initial.copy(kind = kind, text = text, page = page.toIntOrNull(), bookId = bookId, favorite = favorite, daily = daily))
             onDismiss()
         }
     }

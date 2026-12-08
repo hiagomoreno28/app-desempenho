@@ -254,3 +254,22 @@ object Schema15 {
 
     val statements: List<String> = Schema14.statements + plan
 }
+
+/** SQL da versão 16: treinos, peso e medidas, exercícios estoicos e destaques na frase do dia. `SchemaTest` confere contra 16.json. */
+object Schema16 {
+    val plan: List<String> = listOf(
+        "ALTER TABLE `book_notes` ADD COLUMN `daily` INTEGER NOT NULL DEFAULT 0",
+        "CREATE TABLE IF NOT EXISTS `workouts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` INTEGER NOT NULL, " +
+            "`name` TEXT NOT NULL, `note` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `workout_sets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `workoutId` INTEGER NOT NULL, " +
+            "`exercise` TEXT NOT NULL, `position` INTEGER NOT NULL, `reps` INTEGER NOT NULL, `weight` REAL NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `body_measures` (`day` INTEGER NOT NULL, `weight` REAL, `waist` REAL, `chest` REAL, " +
+            "`arm` REAL, `hip` REAL, `fat` REAL, PRIMARY KEY(`day`))",
+        "CREATE TABLE IF NOT EXISTS `stoic_practices` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` INTEGER NOT NULL, " +
+            "`exercise` TEXT NOT NULL, `note` TEXT NOT NULL)",
+    )
+
+    val statements: List<String> = Schema15.statements.map {
+        if (it.startsWith("CREATE TABLE IF NOT EXISTS `book_notes`")) it.removeSuffix(")") + ", `daily` INTEGER NOT NULL DEFAULT 0)" else it
+    } + plan.drop(1)
+}

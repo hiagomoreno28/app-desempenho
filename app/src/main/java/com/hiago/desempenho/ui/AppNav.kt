@@ -137,6 +137,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val sawProgress by prefs.sawProgress.collectAsStateWithLifecycle()
     val onlyMissing by prefs.onlyMissing.collectAsStateWithLifecycle()
     val routine by prefs.routine.collectAsStateWithLifecycle()
+    val quoteMix by prefs.quoteMix.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
     var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
     var mindSection by rememberSaveable { mutableStateOf(MindSection.Diario) }
@@ -401,6 +402,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onlyMissing = onlyMissing,
                 onOnlyMissing = prefs::setOnlyMissing,
                 onMorning = { push(Route.MORNING) },
+                quoteMix = quoteMix,
                 tasksCard = {
                     TasksTodayCard(
                         state = state,
@@ -483,6 +485,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                         DiaryTab.Humor -> MoodTab(state, vm)
                         DiaryTab.Gratidao -> GratitudeTab(state, vm)
                         DiaryTab.Respirar -> BreathTab(state, vm, onStart = { k, m -> push(Route.breath(k, m)) })
+                        DiaryTab.Praticas -> com.hiago.desempenho.ui.mind.PracticesTab(state, vm)
+                        DiaryTab.Busca -> com.hiago.desempenho.ui.mind.DiarySearchTab(state)
                         else -> {}
                     }
                 },

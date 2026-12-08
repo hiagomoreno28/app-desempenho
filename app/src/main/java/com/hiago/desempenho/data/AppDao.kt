@@ -783,4 +783,87 @@ interface AppDao {
 
     @Insert
     suspend fun insertAreaGoals(list: List<AreaGoal>)
+
+    // ---------- treinos, medidas e práticas ----------
+
+    @Query("SELECT * FROM workouts ORDER BY day DESC, id DESC")
+    fun workouts(): Flow<List<Workout>>
+
+    @Query("SELECT * FROM workout_sets ORDER BY workoutId, position, id")
+    fun workoutSets(): Flow<List<WorkoutSet>>
+
+    @Query("SELECT * FROM body_measures ORDER BY day DESC")
+    fun measures(): Flow<List<BodyMeasure>>
+
+    @Query("SELECT * FROM stoic_practices ORDER BY day DESC, id DESC")
+    fun practices(): Flow<List<StoicPractice>>
+
+    @Insert
+    suspend fun insertWorkout(w: Workout): Long
+
+    @Upsert
+    suspend fun upsertWorkout(w: Workout)
+
+    @Query("DELETE FROM workouts WHERE id = :id")
+    suspend fun deleteWorkout(id: Long)
+
+    @Upsert
+    suspend fun upsertWorkoutSet(s: WorkoutSet)
+
+    @Query("DELETE FROM workout_sets WHERE id = :id")
+    suspend fun deleteWorkoutSet(id: Long)
+
+    @Query("DELETE FROM workout_sets WHERE workoutId = :workoutId")
+    suspend fun deleteSetsOf(workoutId: Long)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM workout_sets WHERE workoutId = :workoutId")
+    suspend fun nextSetPosition(workoutId: Long): Int
+
+    @Upsert
+    suspend fun upsertMeasure(m: BodyMeasure)
+
+    @Query("DELETE FROM body_measures WHERE day = :day")
+    suspend fun deleteMeasure(day: Long)
+
+    @Upsert
+    suspend fun upsertPractice(p: StoicPractice)
+
+    @Query("DELETE FROM stoic_practices WHERE id = :id")
+    suspend fun deletePractice(id: Long)
+
+    @Query("SELECT * FROM workouts")
+    suspend fun allWorkoutsOnce(): List<Workout>
+
+    @Query("SELECT * FROM workout_sets")
+    suspend fun allWorkoutSetsOnce(): List<WorkoutSet>
+
+    @Query("SELECT * FROM body_measures")
+    suspend fun allMeasuresOnce(): List<BodyMeasure>
+
+    @Query("SELECT * FROM stoic_practices")
+    suspend fun allPracticesOnce(): List<StoicPractice>
+
+    @Query("DELETE FROM workouts")
+    suspend fun deleteAllWorkouts()
+
+    @Query("DELETE FROM workout_sets")
+    suspend fun deleteAllWorkoutSets()
+
+    @Query("DELETE FROM body_measures")
+    suspend fun deleteAllMeasures()
+
+    @Query("DELETE FROM stoic_practices")
+    suspend fun deleteAllPractices()
+
+    @Insert
+    suspend fun insertWorkouts(list: List<Workout>)
+
+    @Insert
+    suspend fun insertWorkoutSets(list: List<WorkoutSet>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMeasures(list: List<BodyMeasure>)
+
+    @Insert
+    suspend fun insertPractices(list: List<StoicPractice>)
 }

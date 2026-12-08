@@ -20,8 +20,14 @@
     <!-- Vibração curta no fim da meditação (Mente › Respirar). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Health Connect: só leitura de passos, sono e peso, quando a pessoa conecta em Corpo. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+
     <queries>
         <package android:name="com.hiago.forja" />
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <application
@@ -39,7 +45,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Health Connect (Android 13 ou anterior): "por que o app pede isso" abre o app. -->
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
         </activity>
+
+        <!-- Health Connect (Android 14 ou mais novo): uso das permissões de saúde. -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".ReminderReceiver"

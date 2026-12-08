@@ -256,6 +256,26 @@ private fun LookCard(theme: ThemeMode, groupByArea: Boolean, prefs: Prefs) {
                 ) { Text(label) }
             }
         }
+        Spacer(Modifier.padding(top = 16.dp))
+        val mix by prefs.quoteMix.collectAsStateWithLifecycle()
+        Text("Frase do dia", style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.padding(top = 8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            com.hiago.desempenho.data.DailyQuote.Mix.entries.forEachIndexed { i, m ->
+                SegmentedButton(
+                    selected = mix == m,
+                    onClick = { prefs.setQuoteMix(m) },
+                    shape = SegmentedButtonDefaults.itemShape(i, 3),
+                    icon = {},
+                ) { Text(when (m) { com.hiago.desempenho.data.DailyQuote.Mix.Stoic -> "Estoicas"; com.hiago.desempenho.data.DailyQuote.Mix.Both -> "Misturar"; else -> "Meus livros" }, maxLines = 1) }
+            }
+        }
+        Text(
+            "Os destaques entram marcando \"Na frase do dia\" num trecho do livro.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesempenhoTheme.colors.textSecondary,
+            modifier = Modifier.padding(top = 6.dp),
+        )
         Text(
             "As cores de cada área mudam em Áreas e itens.",
             style = MaterialTheme.typography.bodySmall,

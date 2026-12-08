@@ -142,6 +142,9 @@ fun BodyScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: Snack
                     },
                 )
             }
+            item(key = "treino") { TrainCard(state, vm) }
+            item(key = "medidas") { MeasuresCard(state, vm) }
+            item(key = "health") { HealthCard(vm) }
             item(key = "jejum") {
                 FastCard(
                     state, goals,

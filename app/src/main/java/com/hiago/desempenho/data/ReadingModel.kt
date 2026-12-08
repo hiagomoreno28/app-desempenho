@@ -78,6 +78,8 @@ data class BookNote(
     val text: String,
     val page: Int? = null,
     val favorite: Boolean = false,
+    /** Trecho que pode aparecer como frase do dia em Hoje. */
+    @ColumnInfo(defaultValue = "0") val daily: Boolean = false,
 )
 
 /** Metas de leitura (ficam nos ajustes do celular e vão no backup). */
