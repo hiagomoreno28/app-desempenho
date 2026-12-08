@@ -1,6 +1,8 @@
 package com.hiago.desempenho
 
 import android.content.Context
+import com.hiago.desempenho.data.BodyGoals
+import com.hiago.desempenho.data.BodyReminders
 import com.hiago.desempenho.data.ReadingGoals
 import com.hiago.desempenho.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,6 +171,58 @@ class Prefs(context: Context) {
             }
         }.apply()
         _readingTimer.value = t
+    }
+
+    // ---------- corpo ----------
+
+    private val _bodyGoals = MutableStateFlow(
+        BodyGoals().let { d ->
+            BodyGoals(
+                sp.getInt("corpo_meta_agua", d.waterMl),
+                sp.getInt("corpo_copo", d.cupMl),
+                sp.getInt("corpo_meta_sono", d.sleepMinutes),
+                sp.getInt("corpo_meta_jejum", d.fastHours),
+            )
+        },
+    )
+    val bodyGoals: StateFlow<BodyGoals> = _bodyGoals.asStateFlow()
+
+    fun setBodyGoals(g: BodyGoals) {
+        sp.edit().putInt("corpo_meta_agua", g.waterMl).putInt("corpo_copo", g.cupMl)
+            .putInt("corpo_meta_sono", g.sleepMinutes).putInt("corpo_meta_jejum", g.fastHours).apply()
+        _bodyGoals.value = g
+    }
+
+    private val _bodyReminders = MutableStateFlow(
+        BodyReminders().let { d ->
+            BodyReminders(
+                water = sp.getBoolean("lembrete_agua", d.water),
+                waterEvery = sp.getInt("lembrete_agua_cada", d.waterEvery),
+                waterFrom = sp.getInt("lembrete_agua_de", d.waterFrom),
+                waterTo = sp.getInt("lembrete_agua_ate", d.waterTo),
+                sleep = sp.getBoolean("lembrete_sono", d.sleep),
+                sleepAt = sp.getInt("lembrete_sono_hora", d.sleepAt),
+                fastEnd = sp.getBoolean("lembrete_jejum", d.fastEnd),
+            )
+        },
+    )
+    val bodyReminders: StateFlow<BodyReminders> = _bodyReminders.asStateFlow()
+
+    fun setBodyReminders(r: BodyReminders) {
+        sp.edit().putBoolean("lembrete_agua", r.water).putInt("lembrete_agua_cada", r.waterEvery)
+            .putInt("lembrete_agua_de", r.waterFrom).putInt("lembrete_agua_ate", r.waterTo)
+            .putBoolean("lembrete_sono", r.sleep).putInt("lembrete_sono_hora", r.sleepAt)
+            .putBoolean("lembrete_jejum", r.fastEnd).apply()
+        _bodyReminders.value = r
+    }
+
+    /** Cartão do Corpo (água, sono e jejum) aparece em Hoje. */
+    private val _bodyOnToday = MutableStateFlow(sp.getBoolean("corpo_em_hoje", true))
+    val bodyOnToday: StateFlow<Boolean> = _bodyOnToday.asStateFlow()
+
+    fun setBodyOnToday(v: Boolean) {
+        sp.edit().putBoolean("corpo_em_hoje", v).apply()
+        _bodyOnToday.value = v
     }
 
     fun setTheme(mode: ThemeMode) {

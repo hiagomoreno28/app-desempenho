@@ -16,8 +16,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MoneyAccount::class, AccountBalance::class,
         Review::class, FavoriteQuote::class, ControlNote::class, WeeklyReview::class,
         Book::class, ReadingSession::class, BookNote::class,
+        WaterDay::class, SleepLog::class, Fast::class, BodyPhoto::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,8 +27,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
+
+        /** Versão 8 → 9: Corpo (água, sono, jejum e fotos de progresso). */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Schema9.body.forEach(db::execSQL)
+            }
+        }
 
         /** Versão 7 → 8: ISBN e capa dos livros. */
         val MIGRATION_7_8 = object : Migration(7, 8) {

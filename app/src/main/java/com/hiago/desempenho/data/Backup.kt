@@ -20,7 +20,13 @@ import java.time.LocalDate
  *   "reading": { "goals": { "dailyMinutes": 20, "weeklyMinutes": 120, "yearBooks": 12 },
  *                "books": [ { "id": 1, "title": "...", "status": "Reading", "pages": 320, "currentPage": 80, ... } ],
  *                "sessions": [ { "book": 1, "day": "2026-12-07", "seconds": 1500, "pages": 18, ... } ],
- *                "notes": [ { "book": 1, "day": "2026-12-07", "kind": "Insight", "text": "...", "page": 42 } ] } }
+ *                "notes": [ { "book": 1, "day": "2026-12-07", "kind": "Insight", "text": "...", "page": 42 } ] },
+ *   "body": { "goals": { "waterMl": 2000, "cupMl": 250, "sleepMinutes": 480, "fastHours": 16 },
+ *             "water": [ { "day": "2026-12-07", "ml": 1750 } ],
+ *             "sleep": [ { "day": "2026-12-07", "bed": "23:30", "wake": "07:00", "quality": 4 } ],
+ *             "fasts": [ { "start": 1765000000000, "end": 1765057600000, "goalHours": 16 } ] } }
+ *
+ * As fotos de progresso ficam só no celular e não entram no backup.
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
@@ -50,7 +56,15 @@ object Backup {
         val bookNotes: List<BookNote> = emptyList(),
         /** null = backup sem a parte de leitura. */
         val readingGoals: ReadingGoals? = null,
+        val water: List<WaterDay> = emptyList(),
+        val sleep: List<SleepLog> = emptyList(),
+        val fasts: List<Fast> = emptyList(),
+        /** null = backup sem a parte do Corpo. */
+        val bodyGoals: BodyGoals? = null,
+        /** Só para a tela (as fotos não vão no backup). */
+        val photos: List<BodyPhoto> = emptyList(),
     ) {
+        val hasBody: Boolean get() = water.isNotEmpty() || sleep.isNotEmpty() || fasts.isNotEmpty()
         val hasReading: Boolean get() = books.isNotEmpty() || sessions.isNotEmpty() || bookNotes.isNotEmpty()
         val hasStoic: Boolean get() = reviews.isNotEmpty() || favorites.isNotEmpty() || control.isNotEmpty() || weekly.isNotEmpty()
         val days: Int get() = entries.map { it.day }.distinct().size
@@ -224,7 +238,86 @@ object Backup {
             )
             .put("stoic", JSONObject().put("reviews", reviews).put("favorites", favs).put("control", control).put("weekly", weekly))
             .put("reading", reading)
+            .put("body", bodyJson(content))
             .toString(2)
+    }
+
+    private fun bodyJson(content: Content): JSONObject {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        val water = JSONArray()
+        content.water.sortedBy { it.day }.forEach { water.put(JSONObject().put("day", day(it.day)).put("ml", it.ml)) }
+        val sleep = JSONArray()
+        content.sleep.sortedBy { it.day }.forEach { s ->
+            sleep.put(
+                JSONObject().put("day", day(s.day)).put("bed", Body.clock(s.bedMinute)).put("wake", Body.clock(s.wakeMinute))
+                    .put("quality", s.quality ?: JSONObject.NULL),
+            )
+        }
+        val fasts = JSONArray()
+        content.fasts.sortedBy { it.startAt }.forEach { f ->
+            fasts.put(JSONObject().put("start", f.startAt).put("end", f.endAt ?: JSONObject.NULL).put("goalHours", f.goalHours))
+        }
+        val body = JSONObject().put("water", water).put("sleep", sleep).put("fasts", fasts)
+        content.bodyGoals?.let { g ->
+            body.put(
+                "goals",
+                JSONObject().put("waterMl", g.waterMl).put("cupMl", g.cupMl).put("sleepMinutes", g.sleepMinutes).put("fastHours", g.fastHours),
+            )
+        }
+        return body
+    }
+
+    /** "23:30" → 1410; null se não for um horário. */
+    internal fun parseClock(s: String): Int? {
+        val parts = s.split(':')
+        if (parts.size != 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+
+    private class BodyPart(val water: List<WaterDay>, val sleep: List<SleepLog>, val fasts: List<Fast>, val goals: BodyGoals?)
+
+    private fun readBody(root: JSONObject): BodyPart {
+        val b = root.optJSONObject("body") ?: JSONObject()
+        fun barr(k: String) = b.optJSONArray(k) ?: JSONArray()
+        val water = mutableListOf<WaterDay>()
+        val wArr = barr("water")
+        for (i in 0 until wArr.length()) {
+            val o = wArr.getJSONObject(i)
+            val ml = o.optInt("ml", 0)
+            if (ml > 0) water += WaterDay(parseDay(o.optString("day")), ml)
+        }
+        val sleep = mutableListOf<SleepLog>()
+        val sArr = barr("sleep")
+        for (i in 0 until sArr.length()) {
+            val o = sArr.getJSONObject(i)
+            val bed = parseClock(o.optString("bed")) ?: continue
+            val wake = parseClock(o.optString("wake")) ?: continue
+            sleep += SleepLog(parseDay(o.optString("day")), bed, wake, optLong(o, "quality")?.toInt()?.coerceIn(1, 5))
+        }
+        val fasts = mutableListOf<Fast>()
+        val fArr = barr("fasts")
+        for (i in 0 until fArr.length()) {
+            val o = fArr.getJSONObject(i)
+            val start = optLong(o, "start") ?: continue
+            val end = optLong(o, "end")?.takeIf { it >= start }
+            fasts += Fast(id = (i + 1).toLong(), startAt = start, endAt = end, goalHours = o.optInt("goalHours", 16).coerceIn(0, 168))
+        }
+        // só um jejum pode estar em andamento: os outros abertos são fechados na hora em que começaram
+        val open = fasts.filter { it.running }.sortedByDescending { it.startAt }
+        val fixed = fasts.map { f -> if (f.running && f != open.first()) f.copy(endAt = f.startAt) else f }
+        val goals = b.optJSONObject("goals")?.let { g ->
+            val d = BodyGoals()
+            BodyGoals(
+                waterMl = g.optInt("waterMl", d.waterMl).coerceIn(0, 10_000),
+                cupMl = g.optInt("cupMl", d.cupMl).coerceIn(50, 2_000),
+                sleepMinutes = g.optInt("sleepMinutes", d.sleepMinutes).coerceIn(0, 1_440),
+                fastHours = g.optInt("fastHours", d.fastHours).coerceIn(0, 168),
+            )
+        }
+        return BodyPart(water.distinctBy { it.day }, sleep.distinctBy { it.day }, fixed, goals)
     }
 
     /** Lê um backup. Os ids são renumerados a partir de 1. Lança IllegalArgumentException com uma frase para a pessoa. */
@@ -545,6 +638,7 @@ object Backup {
                 yearBooks = g.optInt("yearBooks", d.yearBooks).coerceAtLeast(0),
             )
         }
+        val body = readBody(root)
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
@@ -552,6 +646,7 @@ object Backup {
             reviews = reviews.distinctBy { it.day to it.kind }, favorites = favorites.distinctBy { it.quoteId },
             control = control, weekly = weekly.distinctBy { it.weekStart },
             books = books, sessions = sessions, bookNotes = bookNotes, readingGoals = goals,
+            water = body.water, sleep = body.sleep, fasts = body.fasts, bodyGoals = body.goals,
         )
     }
 

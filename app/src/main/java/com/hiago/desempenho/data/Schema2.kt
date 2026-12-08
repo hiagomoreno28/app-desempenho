@@ -147,3 +147,18 @@ object Schema8 {
 
     val statements: List<String> = Schema7.statements.filterNot { it.contains("EXISTS `books`") } + books
 }
+
+/** SQL da versão 9: Corpo (água, sono, jejum e fotos de progresso). `SchemaTest` confere contra 9.json. */
+object Schema9 {
+    val body: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `body_water` (`day` INTEGER NOT NULL, `ml` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+        "CREATE TABLE IF NOT EXISTS `body_sleep` (`day` INTEGER NOT NULL, `bedMinute` INTEGER NOT NULL, " +
+            "`wakeMinute` INTEGER NOT NULL, `quality` INTEGER, PRIMARY KEY(`day`))",
+        "CREATE TABLE IF NOT EXISTS `body_fasts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`startAt` INTEGER NOT NULL, `endAt` INTEGER, `goalHours` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `body_photos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`day` INTEGER NOT NULL, `file` TEXT NOT NULL, `note` TEXT NOT NULL)",
+    )
+
+    val statements: List<String> = Schema8.statements + body
+}

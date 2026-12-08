@@ -398,4 +398,78 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBookNotes(list: List<BookNote>)
+
+    // ---------- corpo ----------
+
+    @Query("SELECT * FROM body_water ORDER BY day DESC")
+    fun water(): Flow<List<WaterDay>>
+
+    @Query("SELECT * FROM body_water WHERE day = :day")
+    suspend fun waterOn(day: Long): WaterDay?
+
+    @Upsert
+    suspend fun upsertWater(w: WaterDay)
+
+    @Query("DELETE FROM body_water WHERE day = :day")
+    suspend fun deleteWater(day: Long)
+
+    @Query("SELECT * FROM body_sleep ORDER BY day DESC")
+    fun sleep(): Flow<List<SleepLog>>
+
+    @Upsert
+    suspend fun upsertSleep(s: SleepLog)
+
+    @Query("DELETE FROM body_sleep WHERE day = :day")
+    suspend fun deleteSleep(day: Long)
+
+    @Query("SELECT * FROM body_fasts ORDER BY startAt DESC")
+    fun fasts(): Flow<List<Fast>>
+
+    @Query("SELECT * FROM body_fasts WHERE endAt IS NULL ORDER BY startAt DESC LIMIT 1")
+    suspend fun runningFast(): Fast?
+
+    @Upsert
+    suspend fun upsertFast(f: Fast)
+
+    @Query("DELETE FROM body_fasts WHERE id = :id")
+    suspend fun deleteFast(id: Long)
+
+    @Query("SELECT * FROM body_photos ORDER BY day DESC, id DESC")
+    fun photos(): Flow<List<BodyPhoto>>
+
+    @Insert
+    suspend fun insertPhoto(p: BodyPhoto): Long
+
+    @Upsert
+    suspend fun upsertPhoto(p: BodyPhoto)
+
+    @Query("DELETE FROM body_photos WHERE id = :id")
+    suspend fun deletePhoto(id: Long)
+
+    @Query("SELECT * FROM body_water")
+    suspend fun allWaterOnce(): List<WaterDay>
+
+    @Query("SELECT * FROM body_sleep")
+    suspend fun allSleepOnce(): List<SleepLog>
+
+    @Query("SELECT * FROM body_fasts")
+    suspend fun allFastsOnce(): List<Fast>
+
+    @Query("DELETE FROM body_water")
+    suspend fun deleteAllWater()
+
+    @Query("DELETE FROM body_sleep")
+    suspend fun deleteAllSleep()
+
+    @Query("DELETE FROM body_fasts")
+    suspend fun deleteAllFasts()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWater(list: List<WaterDay>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSleep(list: List<SleepLog>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFasts(list: List<Fast>)
 }
