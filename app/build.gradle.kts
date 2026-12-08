@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "com.hiago.desempenho"
-    compileSdk = 35
+    // 36 por causa do Health Connect; o targetSdk (comportamento em execução) continua 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.hiago.desempenho"
@@ -70,9 +71,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
-    // Health Connect: leitura de passos, sono e peso (opcional, em Corpo).
-    // 1.1.0-rc01: a 1.1.0 final pede compileSdk 36 e AGP 8.9.1; esta compila com o SDK 35 e o AGP 8.7 daqui.
-    implementation("androidx.health.connect:connect-client:1.1.0-rc01")
+    // Health Connect: leitura de passos, sono e peso (opcional, em Corpo). Pede compileSdk 36 e AGP 8.9.1.
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")
