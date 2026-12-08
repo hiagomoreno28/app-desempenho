@@ -36,6 +36,18 @@ class Prefs(context: Context) {
         _onlyMissing.value = v
     }
 
+    /** De onde vem a frase do dia: estoicas, destaques dos livros ou os dois alternando. */
+    private val _quoteMix = MutableStateFlow(
+        runCatching { com.hiago.desempenho.data.DailyQuote.Mix.valueOf(sp.getString("frase_mistura", null) ?: "Both") }
+            .getOrDefault(com.hiago.desempenho.data.DailyQuote.Mix.Both),
+    )
+    val quoteMix: StateFlow<com.hiago.desempenho.data.DailyQuote.Mix> = _quoteMix.asStateFlow()
+
+    fun setQuoteMix(v: com.hiago.desempenho.data.DailyQuote.Mix) {
+        sp.edit().putString("frase_mistura", v.name).apply()
+        _quoteMix.value = v
+    }
+
     /** Último período escolhido em cada tela (7, 30, 90 ou 365 dias). */
     fun period(screen: String): Int = sp.getInt("periodo_$screen", 30)
     fun setPeriod(screen: String, days: Int) { sp.edit().putInt("periodo_$screen", days).apply() }

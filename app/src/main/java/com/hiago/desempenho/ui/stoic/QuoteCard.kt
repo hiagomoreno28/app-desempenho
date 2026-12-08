@@ -60,3 +60,21 @@ fun QuoteCard(quote: Stoic.Quote, virtue: Stoic.Virtue?, favorite: Boolean, onTo
         }
     }
 }
+
+/** Frase do dia vinda de um destaque dos seus livros. */
+@Composable
+fun HighlightCard(h: com.hiago.desempenho.data.DailyQuote.Highlight, modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.inverseOnSurface
+    val accent = MaterialTheme.colorScheme.inversePrimary
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.inverseSurface) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Frase do dia · dos seus livros", style = MaterialTheme.typography.labelLarge, color = accent)
+            Text("“${h.note.text.trim()}”", fontFamily = FontFamily.Serif, fontSize = 19.sp, lineHeight = 26.sp, color = ink)
+            Text(
+                "Seu destaque" + (h.book?.let { " · ${it.title}" } ?: "") + (h.note.page?.let { ", pág. $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = ink.copy(alpha = 0.75f),
+            )
+        }
+    }
+}
