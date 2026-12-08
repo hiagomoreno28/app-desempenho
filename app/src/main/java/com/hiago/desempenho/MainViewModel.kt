@@ -49,6 +49,7 @@ import com.hiago.desempenho.data.Gratitude
 import com.hiago.desempenho.data.MoodLog
 import com.hiago.desempenho.data.Pomodoro
 import com.hiago.desempenho.data.Project
+import com.hiago.desempenho.data.Prod
 import com.hiago.desempenho.data.Task
 import com.hiago.desempenho.data.WeekPlan
 import com.hiago.desempenho.data.Card
@@ -342,6 +343,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshToday() {
         today.value = LocalDate.now().toEpochDay()
+        finishExpiredFocus()
         applyDueRecurring()
         renewSubscriptions()
         syncForja()
@@ -1063,9 +1065,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // pomodoro: fica nas preferências para continuar com o app fechado
 
-    fun startFocus(minutes: Int, areaId: Long?, taskId: Long?, isBreak: Boolean = false) {
+    /** Item onde o foco da área conta: o que a pessoa escolheu da última vez, senão o primeiro em min/h. */
+    fun focusItemFor(areaId: Long?): Long? =
+        Prod.focusItem(state.value.items, areaId, areaId?.let { prefs.focusItemChoice(it) })
+
+    fun startFocus(minutes: Int, areaId: Long?, taskId: Long?, isBreak: Boolean = false, itemId: Long? = if (isBreak) null else focusItemFor(areaId)) {
         if (locked()) return
-        val t = Prefs.FocusTimer(System.currentTimeMillis(), minutes, areaId, taskId, isBreak = isBreak)
+        val t = Prefs.FocusTimer(System.currentTimeMillis(), minutes, areaId, taskId, isBreak = isBreak, itemId = itemId)
         prefs.setFocusTimer(t)
         Reminders.scheduleFocus(getApplication(), t)
     }
@@ -1095,10 +1101,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (t.isBreak || locked()) return
         val doneMin = ((t.minutes * 60_000L - t.leftMs(System.currentTimeMillis())) / 60_000L).toInt()
         if (doneMin < 1) return
+        // conta no dia em que começou (um foco que passa da meia-noite fica no dia de início)
+        val day = minOf(
+            java.time.Instant.ofEpochMilli(t.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay(),
+            LocalDate.now().toEpochDay(),
+        )
         viewModelScope.launch {
-            dao.upsertPomodoro(Pomodoro(day = today.value, minutes = doneMin, areaId = t.areaId, taskId = t.taskId, startedAt = t.startedAt))
+            dao.upsertPomodoro(Pomodoro(day = day, minutes = doneMin, areaId = t.areaId, taskId = t.taskId, startedAt = t.startedAt))
+            val item = t.itemId?.let { id -> dao.allItemsOnce().firstOrNull { it.id == id } }
+            val counted = item != null && Prod.addFocus(item, dao.entry(item.id, day)?.takeIf { !it.skipped }?.value, doneMin)
+                ?.let { put(item.id, day, it, false); true } == true
+            _message.value = "🍅 $doneMin min de foco registrados" + if (counted) " em ${item!!.icon} ${item.name}." else "."
         }
-        _message.value = "🍅 $doneMin min de foco registrados."
+    }
+
+    /** Fecha um pomodoro que acabou com o app fechado, para os minutos entrarem no dia mesmo sem abrir a tela. */
+    private fun finishExpiredFocus() {
+        val t = prefs.focusTimer.value ?: return
+        if (!t.running || t.leftMs(System.currentTimeMillis()) > 0) return
+        if (t.isBreak) { prefs.setFocusTimer(null); return }
+        finishFocus()
     }
 
     fun deletePomodoro(p: Pomodoro) {

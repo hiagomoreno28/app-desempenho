@@ -88,6 +88,7 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
     var pause by rememberSaveable { mutableIntStateOf(prefs.breakMinutes) }
     var area by rememberSaveable { mutableStateOf<Long?>(null) }
     var task by rememberSaveable { mutableStateOf<Long?>(null) }
+    var item by rememberSaveable { mutableStateOf<Long?>(null) }
     var finished by rememberSaveable { mutableStateOf<Boolean?>(null) } // true = foco acabou, false = pausa acabou
     val colors = DesempenhoTheme.colors
     val view = LocalView.current
@@ -116,7 +117,7 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
                 LaunchedEffect(left <= 0 && t.running) {
                     if (left <= 0 && t.running) {
                         finished = !t.isBreak
-                        if (!t.isBreak) { area = t.areaId; task = t.taskId }
+                        if (!t.isBreak) { area = t.areaId; task = t.taskId; item = t.itemId }
                         vm.finishFocus()
                     }
                 }
@@ -127,6 +128,9 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!t.isBreak) state.items.firstOrNull { it.id == t.itemId }?.let {
+                    Text("Conta no dia em ${it.icon} ${it.name}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                }
                 ProgressRing(progress = 1f - left.toFloat() / (t.minutes * 60_000L), size = 240.dp, color = if (t.isBreak) colors.better else MaterialTheme.colorScheme.primary) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(clock(left), fontSize = 48.sp, style = MaterialTheme.typography.displayMedium)
@@ -148,22 +152,24 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { finished = null; vm.startFocus(pause, null, null, isBreak = true) }, modifier = Modifier.weight(1f)) { Text("Pausa de $pause min") }
-                            OutlinedButton(onClick = { finished = null; vm.startFocus(minutes, area, task) }, modifier = Modifier.weight(1f)) { Text("Outro foco") }
+                            OutlinedButton(onClick = { finished = null; vm.startFocus(minutes, area, task, itemId = item) }, modifier = Modifier.weight(1f)) { Text("Outro foco") }
                         }
                     }
                     false -> AppCard {
                         Text("Pausa acabou ☕", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = { finished = null; vm.startFocus(minutes, area, task) }, modifier = Modifier.fillMaxWidth()) { Text("Próximo foco de $minutes min") }
+                        Button(onClick = { finished = null; vm.startFocus(minutes, area, task, itemId = item) }, modifier = Modifier.fillMaxWidth()) { Text("Próximo foco de $minutes min") }
                     }
                     null -> {}
                 }
                 Setup(
                     state = state, minutes = minutes, onMinutes = { minutes = it; prefs.setFocusDefaults(it, pause) },
                     pause = pause, onPause = { pause = it; prefs.setFocusDefaults(minutes, it) },
-                    area = area, onArea = { area = it }, task = task,
-                    onTask = { id -> task = id; state.task(id)?.areaId?.let { area = it } },
-                    onStart = { finished = null; vm.startFocus(minutes, area, task) },
+                    area = area, onArea = { area = it; item = vm.focusItemFor(it) }, task = task,
+                    onTask = { id -> task = id; state.task(id)?.areaId?.let { area = it; item = vm.focusItemFor(it) } },
+                    item = item,
+                    onItem = { id -> item = id; area?.let { prefs.setFocusItemChoice(it, id) } },
+                    onStart = { finished = null; vm.startFocus(minutes, area, task, itemId = item) },
                 )
             }
             FocusSummary(state)
@@ -182,6 +188,8 @@ private fun Setup(
     onArea: (Long?) -> Unit,
     task: Long?,
     onTask: (Long?) -> Unit,
+    item: Long?,
+    onItem: (Long?) -> Unit,
     onStart: () -> Unit,
 ) {
     AppCard {
@@ -196,6 +204,16 @@ private fun Setup(
         if (state.areas.any { !it.hidden }) {
             Text("Área da vida", style = MaterialTheme.typography.labelLarge)
             AreaChips(state.areas, area, onArea)
+        }
+        val countable = Prod.focusItems(state.items, area)
+        if (countable.isNotEmpty()) {
+            Text("Contar no dia em", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                countable.forEach { i ->
+                    FilterChip(selected = item == i.id, onClick = { onItem(i.id) }, label = { Text("${i.icon} ${i.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                }
+                FilterChip(selected = item == null, onClick = { onItem(null) }, label = { Text("Não contar") })
+            }
         }
         val open = state.tasks.filter { !it.done }.sortedWith(Prod.order).take(12)
         if (open.isNotEmpty()) {

@@ -186,6 +186,8 @@ class Prefs(context: Context) {
         val taskId: Long? = null,
         val pausedLeftMs: Long? = null,
         val isBreak: Boolean = false,
+        /** Item da área que recebe os minutos no fim (ex.: Estudo, em h). */
+        val itemId: Long? = null,
     ) {
         val endsAt: Long get() = startedAt + minutes * 60_000L
         fun leftMs(now: Long): Long = pausedLeftMs ?: (endsAt - now).coerceAtLeast(0)
@@ -201,6 +203,7 @@ class Prefs(context: Context) {
                 taskId = sp.getLong("foco_tarefa", -1L).takeIf { it > 0 },
                 pausedLeftMs = sp.getLong("foco_pausa", -1L).takeIf { it >= 0 },
                 isBreak = sp.getBoolean("foco_intervalo", false),
+                itemId = sp.getLong("foco_item", -1L).takeIf { it > 0 },
             )
         },
     )
@@ -208,7 +211,7 @@ class Prefs(context: Context) {
 
     fun setFocusTimer(t: FocusTimer?) {
         sp.edit().apply {
-            listOf("foco_inicio", "foco_minutos", "foco_area", "foco_tarefa", "foco_pausa", "foco_intervalo").forEach { remove(it) }
+            listOf("foco_inicio", "foco_minutos", "foco_area", "foco_tarefa", "foco_pausa", "foco_intervalo", "foco_item").forEach { remove(it) }
             if (t != null) {
                 putLong("foco_inicio", t.startedAt)
                 putInt("foco_minutos", t.minutes)
@@ -216,10 +219,15 @@ class Prefs(context: Context) {
                 t.taskId?.let { putLong("foco_tarefa", it) }
                 t.pausedLeftMs?.let { putLong("foco_pausa", it) }
                 putBoolean("foco_intervalo", t.isBreak)
+                t.itemId?.let { putLong("foco_item", it) }
             }
         }.apply()
         _focusTimer.value = t
     }
+
+    /** Item escolhido para contar o foco de cada área (0 = não contar; null = nunca escolheu). */
+    fun focusItemChoice(areaId: Long): Long? = sp.getLong("foco_item_area_$areaId", -1L).takeIf { it >= 0 }
+    fun setFocusItemChoice(areaId: Long, itemId: Long?) { sp.edit().putLong("foco_item_area_$areaId", itemId ?: 0L).apply() }
 
     /** Duração preferida do foco e da pausa (min). */
     val focusMinutes: Int get() = sp.getInt("foco_padrao", 25)
