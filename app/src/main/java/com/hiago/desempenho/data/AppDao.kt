@@ -615,4 +615,108 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWeekPlans(list: List<WeekPlan>)
+
+    // ---------- estudo ----------
+
+    @Query("SELECT * FROM decks ORDER BY position, id")
+    fun decks(): Flow<List<Deck>>
+
+    @Query("SELECT * FROM cards ORDER BY id")
+    fun cards(): Flow<List<Card>>
+
+    @Query("SELECT * FROM courses ORDER BY position, id")
+    fun courses(): Flow<List<Course>>
+
+    @Query("SELECT * FROM study_sessions ORDER BY day DESC, id DESC")
+    fun studySessions(): Flow<List<StudySession>>
+
+    @Query("SELECT * FROM language_entries ORDER BY day DESC, id DESC")
+    fun languageEntries(): Flow<List<LanguageEntry>>
+
+    @Upsert
+    suspend fun upsertDeck(d: Deck)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM decks")
+    suspend fun nextDeckPosition(): Int
+
+    @Query("DELETE FROM decks WHERE id = :id")
+    suspend fun deleteDeck(id: Long)
+
+    @Query("DELETE FROM cards WHERE deckId = :deckId")
+    suspend fun deleteCardsOf(deckId: Long)
+
+    @Upsert
+    suspend fun upsertCard(c: Card)
+
+    @Query("DELETE FROM cards WHERE id = :id")
+    suspend fun deleteCard(id: Long)
+
+    @Upsert
+    suspend fun upsertCourse(c: Course)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM courses")
+    suspend fun nextCoursePosition(): Int
+
+    @Query("DELETE FROM courses WHERE id = :id")
+    suspend fun deleteCourse(id: Long)
+
+    @Query("UPDATE study_sessions SET courseId = NULL WHERE courseId = :courseId")
+    suspend fun detachStudy(courseId: Long)
+
+    @Upsert
+    suspend fun upsertStudySession(s: StudySession)
+
+    @Query("DELETE FROM study_sessions WHERE id = :id")
+    suspend fun deleteStudySession(id: Long)
+
+    @Upsert
+    suspend fun upsertLanguageEntry(e: LanguageEntry)
+
+    @Query("DELETE FROM language_entries WHERE id = :id")
+    suspend fun deleteLanguageEntry(id: Long)
+
+    @Query("SELECT * FROM decks")
+    suspend fun allDecksOnce(): List<Deck>
+
+    @Query("SELECT * FROM cards")
+    suspend fun allCardsOnce(): List<Card>
+
+    @Query("SELECT * FROM courses")
+    suspend fun allCoursesOnce(): List<Course>
+
+    @Query("SELECT * FROM study_sessions")
+    suspend fun allStudySessionsOnce(): List<StudySession>
+
+    @Query("SELECT * FROM language_entries")
+    suspend fun allLanguageEntriesOnce(): List<LanguageEntry>
+
+    @Query("DELETE FROM decks")
+    suspend fun deleteAllDecks()
+
+    @Query("DELETE FROM cards")
+    suspend fun deleteAllCards()
+
+    @Query("DELETE FROM courses")
+    suspend fun deleteAllCourses()
+
+    @Query("DELETE FROM study_sessions")
+    suspend fun deleteAllStudySessions()
+
+    @Query("DELETE FROM language_entries")
+    suspend fun deleteAllLanguageEntries()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDecks(list: List<Deck>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCards(list: List<Card>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCourses(list: List<Course>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStudySessions(list: List<StudySession>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLanguageEntries(list: List<LanguageEntry>)
 }

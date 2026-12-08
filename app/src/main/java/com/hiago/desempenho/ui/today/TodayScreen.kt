@@ -137,6 +137,8 @@ fun TodayScreen(
     mindCard: (@Composable () -> Unit)? = null,
     /** Tarefas do dia e pomodoro; null = não mostra. */
     tasksCard: (@Composable () -> Unit)? = null,
+    /** Flashcards para revisar; null = não mostra. */
+    studyCard: (@Composable () -> Unit)? = null,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -265,6 +267,7 @@ fun TodayScreen(
             if (mindCard != null) item(key = "mente") { mindCard() }
             if (bodyCard != null) item(key = "corpo") { bodyCard() }
             if (readingCard != null) item(key = "leitura") { readingCard() }
+            if (studyCard != null) item(key = "estudo") { studyCard() }
         }
         if (day != state.today) {
             item(key = "editando") { EditingBanner(day) { day = state.today } }

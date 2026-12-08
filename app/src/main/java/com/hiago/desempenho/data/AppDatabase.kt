@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WaterDay::class, SleepLog::class, Fast::class, BodyPhoto::class,
         MoodLog::class, Gratitude::class, BreathSession::class,
         Project::class, Task::class, Pomodoro::class, WeekPlan::class,
+        Deck::class, Card::class, Course::class, StudySession::class, LanguageEntry::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,8 +30,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
+
+        /** Versão 11 → 12: Estudo (flashcards, cursos, sessões e diário de idiomas). */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Schema12.study.forEach(db::execSQL)
+            }
+        }
 
         /** Versão 10 → 11: Produtividade (projetos, tarefas, pomodoros e planejamento da semana). */
         val MIGRATION_10_11 = object : Migration(10, 11) {
