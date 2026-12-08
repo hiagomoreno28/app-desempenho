@@ -386,6 +386,46 @@ class Prefs(context: Context) {
         _bodyOnToday.value = v
     }
 
+    /** Cor de destaque escolhida em Ajustes › Aparência. */
+    private val _accent = MutableStateFlow(
+        runCatching { com.hiago.desempenho.ui.theme.Accent.valueOf(sp.getString("destaque", null) ?: "Azul") }
+            .getOrDefault(com.hiago.desempenho.ui.theme.Accent.Azul),
+    )
+    val accent: StateFlow<com.hiago.desempenho.ui.theme.Accent> = _accent.asStateFlow()
+
+    fun setAccent(v: com.hiago.desempenho.ui.theme.Accent) {
+        sp.edit().putString("destaque", v.name).apply()
+        _accent.value = v
+    }
+
+    /** Bloqueio: hash do PIN com sal ("sal:hash"); null = desligado. Não vai para o backup. */
+    private val _lockHash = MutableStateFlow(sp.getString("bloqueio_pin", null))
+    val lockHash: StateFlow<String?> = _lockHash.asStateFlow()
+
+    fun setLockPin(hash: String?, length: Int) {
+        sp.edit().apply {
+            if (hash == null) remove("bloqueio_pin").remove("bloqueio_tam") else putString("bloqueio_pin", hash).putInt("bloqueio_tam", length)
+            putInt("bloqueio_erros", 0)
+        }.apply()
+        _lockHash.value = hash
+    }
+
+    /** Quantos números tem o PIN (a tela confere sozinha ao chegar nele). */
+    fun lockLength(): Int = sp.getInt("bloqueio_tam", 4)
+
+    /** Também aceita a digital (ou rosto) cadastrada no celular. */
+    private val _lockBiometric = MutableStateFlow(sp.getBoolean("bloqueio_digital", true))
+    val lockBiometric: StateFlow<Boolean> = _lockBiometric.asStateFlow()
+
+    fun setLockBiometric(v: Boolean) {
+        sp.edit().putBoolean("bloqueio_digital", v).apply()
+        _lockBiometric.value = v
+    }
+
+    /** Erros seguidos de PIN e quando foi o último (para a espera crescente). */
+    fun lockFailures(): Pair<Int, Long> = sp.getInt("bloqueio_erros", 0) to sp.getLong("bloqueio_erro_em", 0)
+    fun setLockFailures(count: Int, at: Long) { sp.edit().putInt("bloqueio_erros", count).putLong("bloqueio_erro_em", at).apply() }
+
     fun setTheme(mode: ThemeMode) {
         sp.edit().putString("tema", mode.name).apply()
         _theme.value = mode

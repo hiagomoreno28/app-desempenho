@@ -63,6 +63,9 @@ import com.hiago.desempenho.ui.diary.DiaryScreen
 import com.hiago.desempenho.ui.diary.DiaryTab
 import com.hiago.desempenho.ui.diary.MindSection
 import com.hiago.desempenho.ui.reading.BookScreen
+import com.hiago.desempenho.data.GlobalSearch
+import com.hiago.desempenho.ui.components.LocalSearchAction
+import androidx.compose.runtime.CompositionLocalProvider
 import com.hiago.desempenho.ui.reading.FocusScreen
 import com.hiago.desempenho.ui.reading.ReadingContent
 import com.hiago.desempenho.ui.reading.ReadingTab
@@ -112,6 +115,7 @@ private object Route {
     const val MORNING = "manha"
     const val REPORT = "relatorio"
     const val STATEMENT = "extrato"
+    const val SEARCH = "busca"
     /** Revisão de flashcards: id do baralho, 0 = todos. */
     fun review(deckId: Long?) = "revisar:${deckId ?: 0}"
     fun deck(id: Long) = "baralho:$id"
@@ -167,6 +171,21 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         route == Route.REPORT -> { com.hiago.desempenho.ui.insights.ReportScreen(state, onBack = ::pop); return }
         route == Route.REMINDERS -> { RemindersScreen(prefs, vm, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
+        route == Route.SEARCH -> {
+            SearchScreen(state, onClose = ::pop, onOpen = { t ->
+                stack = stack.dropLast(1)
+                when (t) {
+                    is GlobalSearch.Target.Item -> push(Route.detail(t.id))
+                    is GlobalSearch.Target.Book -> push(Route.book(t.id))
+                    is GlobalSearch.Target.Deck -> push(Route.deck(t.id))
+                    is GlobalSearch.Target.Money -> push(Route.MONEY_LIST)
+                    GlobalSearch.Target.Tasks -> push(Route.TASKS)
+                    is GlobalSearch.Target.Diary -> { tab = Tab.Diario; mindSection = MindSection.Diario; diaryTab = DiaryTab.Busca }
+                    GlobalSearch.Target.Study -> { tab = Tab.Diario; mindSection = MindSection.Estudo }
+                }
+            })
+            return
+        }
         route == Route.STATEMENT -> { com.hiago.desempenho.ui.money.StatementScreen(state, vm, onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
         route == Route.FOCUS -> {
@@ -252,6 +271,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     onReminders = { push(Route.REMINDERS) },
                     onRoutine = vm::setRoutine,
                     onRestartTips = { prefs.setTip(0); vm.say("As dicas voltaram para a tela Hoje.") },
+                    areas = state.areas,
+                    onAreaColor = vm::setAreaColor,
                 )
             }
             return
@@ -360,7 +381,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 }
             }
         },
-    ) { pad ->
+    ) { pad -> CompositionLocalProvider(LocalSearchAction provides { push(Route.SEARCH) }) {
         val m = Modifier.fillMaxSize().padding(pad)
         val showReading = state.books.any { it.status == BookStatus.Reading } || state.sessions.isNotEmpty() || readingTimer != null
         val readingCard: (@Composable () -> Unit)? = if (!showReading) null else {
@@ -518,7 +539,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             Tab.Progresso -> InsightsScreen(
                 onShown = prefs::setSawProgress,state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly, weekPlan = { WeekPlanCard(state, vm) }, onReport = { push(Route.REPORT) })
         }
-    }
+    } }
 }
 
 /** Faixa do modo exemplo: sempre visível, com saída a um toque. */
