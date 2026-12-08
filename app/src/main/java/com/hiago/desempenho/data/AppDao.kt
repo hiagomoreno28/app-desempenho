@@ -763,4 +763,24 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSubscriptions(list: List<Subscription>)
+
+    // ---------- metas com prazo ----------
+
+    @Query("SELECT * FROM area_goals ORDER BY position, id")
+    fun areaGoals(): Flow<List<AreaGoal>>
+
+    @Upsert
+    suspend fun upsertAreaGoal(g: AreaGoal)
+
+    @Query("DELETE FROM area_goals WHERE id = :id")
+    suspend fun deleteAreaGoal(id: Long)
+
+    @Query("SELECT * FROM area_goals")
+    suspend fun allAreaGoalsOnce(): List<AreaGoal>
+
+    @Query("DELETE FROM area_goals")
+    suspend fun deleteAllAreaGoals()
+
+    @Insert
+    suspend fun insertAreaGoals(list: List<AreaGoal>)
 }

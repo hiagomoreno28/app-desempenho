@@ -114,6 +114,8 @@ fun InsightsScreen(
     weekPlan: @Composable () -> Unit = {},
     /** Avisado quando a aba aparece (primeiros passos). */
     onShown: () -> Unit = {},
+    /** Abre o relatório do mês. */
+    onReport: () -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) { onShown() }
     val thisWeek = Stoic.weekStart(state.today)
@@ -154,12 +156,15 @@ fun InsightsScreen(
             Text("Progresso", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(top = 8.dp))
             com.hiago.desempenho.ui.components.SettingsButton(onSettings)
         }
+        WeekPanelCard(state)
         DisciplineCard(weeks.last(), weeks.dropWhile { it.score == null })
         val review = state.weekly.firstOrNull { it.weekStart == thisWeek }
         WeeklyCard(review, isSunday = state.today == thisWeek + 6) {
             weekly = review ?: WeeklyReview(thisWeek, score = weeks.last().score)
         }
         weekPlan()
+        CrossAreaCard(state)
+        ReportRow(onReport)
         Text("Insights", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Text(
             if (days == 365) "Analisando o último ano" else "Analisando os últimos $days dias",

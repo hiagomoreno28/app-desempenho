@@ -88,6 +88,8 @@ fun AreasScreen(
     onSettings: () -> Unit = {},
     /** Minutos de pomodoro por área (embaixo de tudo). */
     focus: @Composable () -> Unit = {},
+    /** Metas com prazo da área escolhida (logo abaixo da pontuação). */
+    areaExtras: @Composable (Area) -> Unit = {},
 ) {
     val areas = state.areas.filter { !it.hidden }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) } // null = Todas
@@ -118,7 +120,7 @@ fun AreasScreen(
         if (area == null) {
             AllAreas(areas, state, period, onSelect = { selected = it.id })
         } else {
-            OneArea(area, state, period, onOpenItem, onNewItem)
+            OneArea(area, state, period, onOpenItem, onNewItem, areaExtras)
         }
         focus()
     }
@@ -206,7 +208,14 @@ private fun AllAreas(areas: List<Area>, state: AppState, period: Period, onSelec
 }
 
 @Composable
-private fun OneArea(area: Area, state: AppState, period: Period, onOpenItem: (Long) -> Unit, onNewItem: () -> Unit) {
+private fun OneArea(
+    area: Area,
+    state: AppState,
+    period: Period,
+    onOpenItem: (Long) -> Unit,
+    onNewItem: () -> Unit,
+    extras: @Composable (Area) -> Unit,
+) {
     val items = state.items.filter { it.areaId == area.id }
     val color = DesempenhoTheme.colors.area(area.colorIndex)
     val s = scoreOf(items, state, period.days)
@@ -223,6 +232,7 @@ private fun OneArea(area: Area, state: AppState, period: Period, onOpenItem: (Lo
             }
         }
     }
+    extras(area)
     if (items.isEmpty()) {
         EmptyState("🌱", "Esta área ainda não tem itens", "Adicione o primeiro item para acompanhar.", action = "Adicionar item", onAction = onNewItem)
         return

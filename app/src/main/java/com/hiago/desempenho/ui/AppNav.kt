@@ -110,6 +110,7 @@ private object Route {
     const val BODY = "corpo"
     const val TASKS = "tarefas"
     const val MORNING = "manha"
+    const val REPORT = "relatorio"
     /** Revisão de flashcards: id do baralho, 0 = todos. */
     fun review(deckId: Long?) = "revisar:${deckId ?: 0}"
     fun deck(id: Long) = "baralho:$id"
@@ -161,6 +162,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             return
         }
         route == Route.MORNING -> { MorningScreen(state, vm, onClose = ::pop); return }
+        route == Route.REPORT -> { com.hiago.desempenho.ui.insights.ReportScreen(state, onBack = ::pop); return }
         route == Route.REMINDERS -> { RemindersScreen(prefs, vm, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
         route == Route.MONEY_LIST -> { MoneyListScreen(state, vm, onBack = ::pop); return }
@@ -451,6 +453,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
                 focus = { FocusSummary(state) },
+                areaExtras = { a -> com.hiago.desempenho.ui.areas.AreaGoalsCard(a, state, vm) },
             )
             Tab.Dinheiro -> MoneyScreen(
                 state = state,
@@ -506,7 +509,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 },
             )
             Tab.Progresso -> InsightsScreen(
-                onShown = prefs::setSawProgress,state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly, weekPlan = { WeekPlanCard(state, vm) })
+                onShown = prefs::setSawProgress,state = state.withMoney, prefs = prefs, modifier = m, onSettings = { push(Route.SETTINGS) }, onSaveWeekly = vm::saveWeekly, weekPlan = { WeekPlanCard(state, vm) }, onReport = { push(Route.REPORT) })
         }
     }
 }

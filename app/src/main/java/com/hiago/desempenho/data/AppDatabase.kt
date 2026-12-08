@@ -21,8 +21,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Project::class, Task::class, Pomodoro::class, WeekPlan::class,
         Deck::class, Card::class, Course::class, StudySession::class, LanguageEntry::class,
         Wish::class, Subscription::class,
+        AreaGoal::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,8 +32,15 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "desempenho.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                 .build()
+
+        /** Versão 14 → 15: metas com prazo por área. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Schema15.plan.forEach(db::execSQL)
+            }
+        }
 
         /** Versão 13 → 14: horários e metas parciais nos itens. */
         val MIGRATION_13_14 = object : Migration(13, 14) {

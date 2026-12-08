@@ -65,6 +65,7 @@ import com.hiago.desempenho.data.Study
 import com.hiago.desempenho.data.StudySession
 import com.hiago.desempenho.data.Plan
 import com.hiago.desempenho.data.Subscription
+import com.hiago.desempenho.data.AreaGoal
 import com.hiago.desempenho.data.Wish
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,6 +141,7 @@ data class AppState(
     val wishes: List<Wish> = emptyList(),
     /** Assinaturas pela próxima renovação. */
     val subscriptions: List<Subscription> = emptyList(),
+    val areaGoals: List<AreaGoal> = emptyList(),
 ) {
     fun deck(id: Long?): Deck? = id?.let { d -> decks.firstOrNull { it.id == d } }
     fun course(id: Long?): Course? = id?.let { c -> courses.firstOrNull { it.id == c } }
@@ -240,7 +242,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         },
         dao.wishes(),
         dao.subscriptions(),
-    ) { c, w, s -> c.copy(wishes = w, subscriptions = s) }
+        dao.areaGoals(),
+    ) { c, w, s, g -> c.copy(wishes = w, subscriptions = s, areaGoals = g) }
 
     /** Corpo, Mente, Produtividade e Estudo juntos (o combine aceita no máximo 5 fluxos). */
     private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow, studyFlow) { b, m, p, st ->
@@ -248,7 +251,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             moods = m.moods, gratitude = m.gratitude, breath = m.breath,
             projects = p.projects, tasks = p.tasks, pomodoros = p.pomodoros, weekPlans = p.weekPlans,
             decks = st.decks, cards = st.cards, courses = st.courses, studySessions = st.studySessions, languages = st.languages,
-            wishes = st.wishes, subscriptions = st.subscriptions,
+            wishes = st.wishes, subscriptions = st.subscriptions, areaGoals = st.areaGoals,
         )
     }
 
@@ -269,7 +272,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath,
             projects = bd.projects, tasks = bd.tasks, pomodoros = bd.pomodoros, weekPlans = bd.weekPlans,
             decks = bd.decks, cards = bd.cards, courses = bd.courses, studySessions = bd.studySessions, languages = bd.languages,
-            wishes = bd.wishes, subscriptions = bd.subscriptions), demo = false)
+            wishes = bd.wishes, subscriptions = bd.subscriptions, areaGoals = bd.areaGoals), demo = false)
     }
 
     val state: StateFlow<AppState> =
@@ -316,6 +319,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         languages = c.languages.sortedWith(compareByDescending<LanguageEntry> { it.day }.thenByDescending { it.id }),
         wishes = c.wishes.sortedWith(compareBy({ it.boughtDay != null }, { it.position }, { it.id })),
         subscriptions = c.subscriptions.sortedWith(compareBy({ !it.active }, { it.nextDay }, { it.id })),
+        areaGoals = c.areaGoals.sortedWith(compareBy({ it.doneDay != null }, { it.endDay }, { it.position }, { it.id })),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -1312,6 +1316,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteWish(w.id) }
     }
 
+    // ---------- metas com prazo ----------
+
+    fun saveAreaGoal(g: AreaGoal) {
+        if (locked()) return
+        viewModelScope.launch {
+            val clean = g.copy(title = g.title.trim(), unit = g.unit.trim())
+            if (clean.title.isEmpty() || clean.target <= 0 || clean.endDay < clean.startDay) return@launch
+            dao.upsertAreaGoal(clean)
+        }
+    }
+
+    fun deleteAreaGoal(g: AreaGoal) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteAreaGoal(g.id) }
+    }
+
     fun saveSubscription(s: Subscription) {
         if (locked()) return
         viewModelScope.launch {
@@ -1399,6 +1419,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     languages = dao.allLanguageEntriesOnce(),
                     wishes = dao.allWishesOnce(),
                     subscriptions = dao.allSubscriptionsOnce(),
+                    areaGoals = dao.allAreaGoalsOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -1539,6 +1560,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertWishes(c.wishes)
                         dao.insertSubscriptions(c.subscriptions)
                     }
+                    // as áreas foram trocadas: as metas antigas apontariam para áreas que não existem mais
+                    dao.deleteAllAreaGoals()
+                    dao.insertAreaGoals(c.areaGoals)
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)
                 if (c.hasBody) Reminders.scheduleFast(getApplication(), dao.runningFast())
