@@ -229,6 +229,32 @@ class Prefs(context: Context) {
     fun focusItemChoice(areaId: Long): Long? = sp.getLong("foco_item_area_$areaId", -1L).takeIf { it >= 0 }
     fun setFocusItemChoice(areaId: Long, itemId: Long?) { sp.edit().putLong("foco_item_area_$areaId", itemId ?: 0L).apply() }
 
+    /** Item onde a respiração ou a leitura contam no dia (0 = não contar; null = nunca escolheu). */
+    fun countItemChoice(kind: com.hiago.desempenho.data.Counting.Kind): Long? = sp.getLong("conta_${kind.key}", -1L).takeIf { it >= 0 }
+    fun setCountItemChoice(kind: com.hiago.desempenho.data.Counting.Kind, itemId: Long?) { sp.edit().putLong("conta_${kind.key}", itemId ?: 0L).apply() }
+
+    /** Lembretes de hábitos pendentes, revisão da noite e leitura. */
+    private val _dailyReminders = MutableStateFlow(
+        com.hiago.desempenho.data.DailyReminders().let { d ->
+            com.hiago.desempenho.data.DailyReminders(
+                habits = sp.getBoolean("lembrete_habitos", d.habits),
+                habitsAt = sp.getInt("lembrete_habitos_hora", d.habitsAt),
+                review = sp.getBoolean("lembrete_revisao", d.review),
+                reviewAt = sp.getInt("lembrete_revisao_hora", d.reviewAt),
+                reading = sp.getBoolean("lembrete_leitura", d.reading),
+                readingAt = sp.getInt("lembrete_leitura_hora", d.readingAt),
+            )
+        },
+    )
+    val dailyReminders: StateFlow<com.hiago.desempenho.data.DailyReminders> = _dailyReminders.asStateFlow()
+
+    fun setDailyReminders(r: com.hiago.desempenho.data.DailyReminders) {
+        sp.edit().putBoolean("lembrete_habitos", r.habits).putInt("lembrete_habitos_hora", r.habitsAt)
+            .putBoolean("lembrete_revisao", r.review).putInt("lembrete_revisao_hora", r.reviewAt)
+            .putBoolean("lembrete_leitura", r.reading).putInt("lembrete_leitura_hora", r.readingAt).apply()
+        _dailyReminders.value = r
+    }
+
     /** Duração preferida do foco e da pausa (min). */
     val focusMinutes: Int get() = sp.getInt("foco_padrao", 25)
     val breakMinutes: Int get() = sp.getInt("pausa_padrao", 5)

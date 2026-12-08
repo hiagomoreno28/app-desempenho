@@ -1,5 +1,7 @@
 package com.hiago.desempenho.ui.insights
 
+import com.hiago.desempenho.data.Prod
+import com.hiago.desempenho.ui.prod.hm
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,7 +124,20 @@ fun InsightsScreen(
         }
     }
     var weekly by remember { mutableStateOf<WeeklyReview?>(null) }
-    weekly?.let { WeeklyDialog(it, onSaveWeekly) { weekly = null } }
+    weekly?.let { w ->
+        // minutos de pomodoro por área na semana da revisão, comparados com a anterior
+        val focus = remember(state.pomodoros, w.weekStart) {
+            val now = Prod.focusByArea(state.pomodoros, w.weekStart, w.weekStart + 6)
+            val before = Prod.focusByArea(state.pomodoros, w.weekStart - 7, w.weekStart - 1)
+            val rows = now.entries.sortedByDescending { it.value }.map { (areaId, min) ->
+                val a = state.area(areaId)
+                val prev = before[areaId] ?: 0
+                (a?.let { "${it.icon} ${it.name}" } ?: "Sem área") to (hm(min) + if (prev > 0) " (antes ${hm(prev)})" else "")
+            }
+            if (rows.size > 1) rows + ("Total" to hm(now.values.sum())) else rows
+        }
+        WeeklyDialog(w, onSaveWeekly, { weekly = null }, focus)
+    }
     var period by rememberSaveable { mutableStateOf(Period.entries.firstOrNull { it.days == prefs.period("insights") } ?: Period.D30) }
     val days = maxOf(period.days, 30)
     val from = state.today - days + 1

@@ -225,6 +225,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     modifier = Modifier.fillMaxSize().padding(pad),
                     existingItems = state.items.map { it.name }.toSet(),
                     onAddChallenges = vm::addChallenges,
+                    onDailyReminders = vm::setDailyReminders,
                 )
             }
             return
