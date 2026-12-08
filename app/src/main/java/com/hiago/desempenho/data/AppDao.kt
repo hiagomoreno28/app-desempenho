@@ -472,4 +472,60 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFasts(list: List<Fast>)
+
+    // ---------- mente ----------
+
+    @Query("SELECT * FROM mind_mood ORDER BY day DESC")
+    fun moods(): Flow<List<MoodLog>>
+
+    @Upsert
+    suspend fun upsertMood(m: MoodLog)
+
+    @Query("DELETE FROM mind_mood WHERE day = :day")
+    suspend fun deleteMood(day: Long)
+
+    @Query("SELECT * FROM mind_gratitude ORDER BY day DESC, id DESC")
+    fun gratitude(): Flow<List<Gratitude>>
+
+    @Upsert
+    suspend fun upsertGratitude(g: Gratitude)
+
+    @Query("DELETE FROM mind_gratitude WHERE id = :id")
+    suspend fun deleteGratitude(id: Long)
+
+    @Query("SELECT * FROM mind_breath ORDER BY day DESC, id DESC")
+    fun breath(): Flow<List<BreathSession>>
+
+    @Upsert
+    suspend fun upsertBreath(b: BreathSession)
+
+    @Query("DELETE FROM mind_breath WHERE id = :id")
+    suspend fun deleteBreath(id: Long)
+
+    @Query("SELECT * FROM mind_mood")
+    suspend fun allMoodsOnce(): List<MoodLog>
+
+    @Query("SELECT * FROM mind_gratitude")
+    suspend fun allGratitudeOnce(): List<Gratitude>
+
+    @Query("SELECT * FROM mind_breath")
+    suspend fun allBreathOnce(): List<BreathSession>
+
+    @Query("DELETE FROM mind_mood")
+    suspend fun deleteAllMoods()
+
+    @Query("DELETE FROM mind_gratitude")
+    suspend fun deleteAllGratitude()
+
+    @Query("DELETE FROM mind_breath")
+    suspend fun deleteAllBreath()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMoods(list: List<MoodLog>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGratitude(list: List<Gratitude>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBreath(list: List<BreathSession>)
 }
