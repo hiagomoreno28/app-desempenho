@@ -528,4 +528,91 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBreath(list: List<BreathSession>)
+
+    // ---------- produtividade ----------
+
+    @Query("SELECT * FROM projects ORDER BY done, position, id")
+    fun projects(): Flow<List<Project>>
+
+    @Query("SELECT * FROM tasks ORDER BY id")
+    fun tasks(): Flow<List<Task>>
+
+    @Query("SELECT * FROM pomodoros ORDER BY day DESC, id DESC")
+    fun pomodoros(): Flow<List<Pomodoro>>
+
+    @Query("SELECT * FROM week_plans ORDER BY weekStart DESC")
+    fun weekPlans(): Flow<List<WeekPlan>>
+
+    @Upsert
+    suspend fun upsertProject(p: Project)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM projects")
+    suspend fun nextProjectPosition(): Int
+
+    @Query("DELETE FROM projects WHERE id = :id")
+    suspend fun deleteProject(id: Long)
+
+    /** Projeto apagado: as tarefas ficam, soltas. */
+    @Query("UPDATE tasks SET projectId = NULL WHERE projectId = :projectId")
+    suspend fun detachTasks(projectId: Long)
+
+    @Upsert
+    suspend fun upsertTask(t: Task)
+
+    @Upsert
+    suspend fun upsertTasks(t: List<Task>)
+
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun deleteTask(id: Long)
+
+    @Query("UPDATE pomodoros SET taskId = NULL WHERE taskId = :taskId")
+    suspend fun detachPomodoros(taskId: Long)
+
+    @Upsert
+    suspend fun upsertPomodoro(p: Pomodoro)
+
+    @Query("DELETE FROM pomodoros WHERE id = :id")
+    suspend fun deletePomodoro(id: Long)
+
+    @Upsert
+    suspend fun upsertWeekPlan(p: WeekPlan)
+
+    @Query("DELETE FROM week_plans WHERE weekStart = :weekStart")
+    suspend fun deleteWeekPlan(weekStart: Long)
+
+    @Query("SELECT * FROM projects")
+    suspend fun allProjectsOnce(): List<Project>
+
+    @Query("SELECT * FROM tasks")
+    suspend fun allTasksOnce(): List<Task>
+
+    @Query("SELECT * FROM pomodoros")
+    suspend fun allPomodorosOnce(): List<Pomodoro>
+
+    @Query("SELECT * FROM week_plans")
+    suspend fun allWeekPlansOnce(): List<WeekPlan>
+
+    @Query("DELETE FROM projects")
+    suspend fun deleteAllProjects()
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks()
+
+    @Query("DELETE FROM pomodoros")
+    suspend fun deleteAllPomodoros()
+
+    @Query("DELETE FROM week_plans")
+    suspend fun deleteAllWeekPlans()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProjects(list: List<Project>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasks(list: List<Task>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPomodoros(list: List<Pomodoro>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWeekPlans(list: List<WeekPlan>)
 }

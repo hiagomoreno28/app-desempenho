@@ -32,9 +32,10 @@ object Reminders {
     const val WATER = "agua"
     const val SLEEP = "sono"
     const val FAST = "jejum"
+    const val FOCUS = "foco"
     private const val EXTRA_KIND = "tipo"
 
-    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; else -> 103 }
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; else -> 103 }
 
     fun canNotify(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -78,10 +79,21 @@ object Reminders {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, pending(context, FAST))
     }
 
+    /** Avisa no fim do pomodoro (ou da pausa); null ou pausado = cancela. */
+    fun scheduleFocus(context: Context, timer: Prefs.FocusTimer?) {
+        if (timer == null || !timer.running || timer.endsAt <= System.currentTimeMillis()) {
+            cancel(context, FOCUS)
+            return
+        }
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timer.endsAt, pending(context, FOCUS))
+    }
+
     /** Reagenda tudo (boot, atualização do app, ajustes mudados). */
     fun rescheduleAll(context: Context) {
         scheduleWater(context)
         scheduleSleep(context)
+        scheduleFocus(context, (context.applicationContext as DesempenhoApp).prefs.focusTimer.value)
         val dao = (context.applicationContext as DesempenhoApp).db.dao()
         CoroutineScope(Dispatchers.IO).launch { scheduleFast(context, dao.runningFast()) }
     }
@@ -155,6 +167,13 @@ class ReminderReceiver : BroadcastReceiver() {
             Reminders.SLEEP -> {
                 Reminders.notify(context, Reminders.SLEEP, "Hora de desacelerar 🌙", "Telas de lado: a noite de sono começa agora.")
                 Reminders.scheduleSleep(context)
+            }
+            Reminders.FOCUS -> {
+                val t = app.prefs.focusTimer.value
+                if (t != null && t.running) {
+                    if (t.isBreak) Reminders.notify(context, Reminders.FOCUS, "Pausa acabou ☕", "Bora para o próximo pomodoro?")
+                    else Reminders.notify(context, Reminders.FOCUS, "Pomodoro concluído 🍅", "${t.minutes} min de foco. Hora de uma pausa.")
+                }
             }
             Reminders.FAST -> {
                 val result = goAsync()

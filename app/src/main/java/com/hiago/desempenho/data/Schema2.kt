@@ -176,3 +176,20 @@ object Schema10 {
 
     val statements: List<String> = Schema9.statements + mind
 }
+
+/** SQL da versão 11: Produtividade (projetos, tarefas, pomodoros e planejamento da semana). `SchemaTest` confere contra 11.json. */
+object Schema11 {
+    val prod: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `projects` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+            "`areaId` INTEGER, `dueDay` INTEGER, `done` INTEGER NOT NULL, `position` INTEGER NOT NULL, `note` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `tasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+            "`projectId` INTEGER, `areaId` INTEGER, `dueDay` INTEGER, `doneDay` INTEGER, `important` INTEGER NOT NULL, " +
+            "`createdDay` INTEGER NOT NULL, `weekStart` INTEGER, `note` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `pomodoros` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` INTEGER NOT NULL, " +
+            "`minutes` INTEGER NOT NULL, `areaId` INTEGER, `taskId` INTEGER, `startedAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `week_plans` (`weekStart` INTEGER NOT NULL, `focus` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+            "PRIMARY KEY(`weekStart`))",
+    )
+
+    val statements: List<String> = Schema10.statements + prod
+}

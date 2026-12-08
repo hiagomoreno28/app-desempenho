@@ -108,6 +108,8 @@ fun InsightsScreen(
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
     onSaveWeekly: (WeeklyReview) -> Unit = {},
+    /** Planejamento da semana, logo abaixo da revisão de domingo. */
+    weekPlan: @Composable () -> Unit = {},
 ) {
     val thisWeek = Stoic.weekStart(state.today)
     val budget = remember(state.money, state.moneyCategories, state.today) {
@@ -139,6 +141,7 @@ fun InsightsScreen(
         WeeklyCard(review, isSunday = state.today == thisWeek + 6) {
             weekly = review ?: WeeklyReview(thisWeek, score = weeks.last().score)
         }
+        weekPlan()
         Text("Insights", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Text(
             if (days == 365) "Analisando o último ano" else "Analisando os últimos $days dias",

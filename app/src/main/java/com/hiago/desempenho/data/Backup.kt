@@ -30,6 +30,12 @@ import java.time.LocalDate
  *             "gratitude": [ { "day": "2026-12-07", "text": "..." } ],
  *             "breath": [ { "day": "2026-12-07", "seconds": 300, "kind": "Box" } ] }
  *
+ *   "prod": { "projects": [ { "id": 1, "name": "...", "area": 2, "due": "2026-12-20", "done": false } ],
+ *             "tasks": [ { "id": 1, "title": "...", "project": 1, "area": 2, "due": "2026-12-09", "doneDay": null,
+ *                          "important": true, "created": "2026-12-07", "week": "2026-12-07" } ],
+ *             "pomodoros": [ { "day": "2026-12-07", "minutes": 25, "area": 2, "task": 1 } ],
+ *             "plans": [ { "week": "2026-12-07", "focus": "...", "note": "" } ] }
+ *
  * As fotos de progresso ficam só no celular e não entram no backup.
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
@@ -70,7 +76,12 @@ object Backup {
         val moods: List<MoodLog> = emptyList(),
         val gratitude: List<Gratitude> = emptyList(),
         val breath: List<BreathSession> = emptyList(),
+        val projects: List<Project> = emptyList(),
+        val tasks: List<Task> = emptyList(),
+        val pomodoros: List<Pomodoro> = emptyList(),
+        val weekPlans: List<WeekPlan> = emptyList(),
     ) {
+        val hasProd: Boolean get() = projects.isNotEmpty() || tasks.isNotEmpty() || pomodoros.isNotEmpty() || weekPlans.isNotEmpty()
         val hasMind: Boolean get() = moods.isNotEmpty() || gratitude.isNotEmpty() || breath.isNotEmpty()
         val hasBody: Boolean get() = water.isNotEmpty() || sleep.isNotEmpty() || fasts.isNotEmpty()
         val hasReading: Boolean get() = books.isNotEmpty() || sessions.isNotEmpty() || bookNotes.isNotEmpty()
@@ -248,6 +259,7 @@ object Backup {
             .put("reading", reading)
             .put("body", bodyJson(content))
             .put("mind", mindJson(content))
+            .put("prod", prodJson(content))
             .toString(2)
     }
 
@@ -291,6 +303,92 @@ object Backup {
             breath.put(JSONObject().put("day", day(b.day)).put("seconds", b.seconds).put("kind", b.kind.name).put("startedAt", b.startedAt))
         }
         return JSONObject().put("moods", moods).put("gratitude", gratitude).put("breath", breath)
+    }
+
+    private fun prodJson(content: Content): JSONObject {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        fun dayOrNull(d: Long?): Any = d?.let(::day) ?: JSONObject.NULL
+        val projects = JSONArray()
+        content.projects.forEach { p ->
+            projects.put(
+                JSONObject().put("id", p.id).put("name", p.name).put("area", p.areaId ?: JSONObject.NULL).put("due", dayOrNull(p.dueDay))
+                    .put("done", p.done).put("position", p.position).put("note", p.note),
+            )
+        }
+        val tasks = JSONArray()
+        content.tasks.sortedBy { it.id }.forEach { t ->
+            tasks.put(
+                JSONObject().put("id", t.id).put("title", t.title).put("project", t.projectId ?: JSONObject.NULL)
+                    .put("area", t.areaId ?: JSONObject.NULL).put("due", dayOrNull(t.dueDay)).put("doneDay", dayOrNull(t.doneDay))
+                    .put("important", t.important).put("created", day(t.createdDay)).put("week", dayOrNull(t.weekStart)).put("note", t.note),
+            )
+        }
+        val pomodoros = JSONArray()
+        content.pomodoros.sortedWith(compareBy({ it.day }, { it.id })).forEach { p ->
+            pomodoros.put(
+                JSONObject().put("day", day(p.day)).put("minutes", p.minutes).put("area", p.areaId ?: JSONObject.NULL)
+                    .put("task", p.taskId ?: JSONObject.NULL).put("startedAt", p.startedAt),
+            )
+        }
+        val plans = JSONArray()
+        content.weekPlans.sortedBy { it.weekStart }.forEach { w ->
+            plans.put(JSONObject().put("week", day(w.weekStart)).put("focus", w.focus).put("note", w.note))
+        }
+        return JSONObject().put("projects", projects).put("tasks", tasks).put("pomodoros", pomodoros).put("plans", plans)
+    }
+
+    private class ProdPart(val projects: List<Project>, val tasks: List<Task>, val pomodoros: List<Pomodoro>, val plans: List<WeekPlan>)
+
+    private fun readProd(root: JSONObject, areaIds: Map<Long, Long>): ProdPart {
+        val o0 = root.optJSONObject("prod") ?: JSONObject()
+        fun parr(k: String) = o0.optJSONArray(k) ?: JSONArray()
+        fun optDay(o: JSONObject, k: String) = if (!o.has(k) || o.isNull(k)) null else o.optString(k).takeIf { it.isNotEmpty() }?.let(::parseDay)
+        fun area(o: JSONObject) = optLong(o, "area")?.let { areaIds[it] }
+        val projIds = mutableMapOf<Long, Long>()
+        val projects = mutableListOf<Project>()
+        val pArr = parr("projects")
+        for (i in 0 until pArr.length()) {
+            val o = pArr.getJSONObject(i)
+            val id = (i + 1).toLong()
+            projIds[o.optLong("id", id)] = id
+            projects += Project(
+                id = id, name = o.optString("name").ifBlank { "Projeto ${i + 1}" }, areaId = area(o), dueDay = optDay(o, "due"),
+                done = o.optBoolean("done", false), position = o.optInt("position", i), note = o.optString("note"),
+            )
+        }
+        val taskIds = mutableMapOf<Long, Long>()
+        val tasks = mutableListOf<Task>()
+        val tArr = parr("tasks")
+        for (i in 0 until tArr.length()) {
+            val o = tArr.getJSONObject(i)
+            val title = o.optString("title").trim()
+            if (title.isEmpty()) continue
+            val id = (tasks.size + 1).toLong()
+            taskIds[o.optLong("id", id)] = id
+            tasks += Task(
+                id = id, title = title, projectId = optLong(o, "project")?.let { projIds[it] }, areaId = area(o),
+                dueDay = optDay(o, "due"), doneDay = optDay(o, "doneDay"), important = o.optBoolean("important", false),
+                createdDay = optDay(o, "created") ?: LocalDate.now().toEpochDay(), weekStart = optDay(o, "week"), note = o.optString("note"),
+            )
+        }
+        val pomodoros = mutableListOf<Pomodoro>()
+        val poArr = parr("pomodoros")
+        for (i in 0 until poArr.length()) {
+            val o = poArr.getJSONObject(i)
+            val min = o.optInt("minutes", 0)
+            if (min <= 0) continue
+            pomodoros += Pomodoro(
+                id = (pomodoros.size + 1).toLong(), day = parseDay(o.optString("day")), minutes = min, areaId = area(o),
+                taskId = optLong(o, "task")?.let { taskIds[it] }, startedAt = o.optLong("startedAt", 0),
+            )
+        }
+        val plans = mutableListOf<WeekPlan>()
+        val wArr = parr("plans")
+        for (i in 0 until wArr.length()) {
+            val o = wArr.getJSONObject(i)
+            plans += WeekPlan(parseDay(o.optString("week")), o.optString("focus"), o.optString("note"))
+        }
+        return ProdPart(projects, tasks, pomodoros, plans.distinctBy { it.weekStart })
     }
 
     private class MindPart(val moods: List<MoodLog>, val gratitude: List<Gratitude>, val breath: List<BreathSession>)
@@ -701,6 +799,7 @@ object Backup {
         }
         val body = readBody(root)
         val mind = readMind(root)
+        val prod = readProd(root, areaIds)
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
@@ -710,6 +809,7 @@ object Backup {
             books = books, sessions = sessions, bookNotes = bookNotes, readingGoals = goals,
             water = body.water, sleep = body.sleep, fasts = body.fasts, bodyGoals = body.goals,
             moods = mind.moods, gratitude = mind.gratitude, breath = mind.breath,
+            projects = prod.projects, tasks = prod.tasks, pomodoros = prod.pomodoros, weekPlans = prod.plans,
         )
     }
 

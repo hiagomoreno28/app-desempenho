@@ -86,6 +86,8 @@ fun AreasScreen(
     onManage: () -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
+    /** Minutos de pomodoro por área (embaixo de tudo). */
+    focus: @Composable () -> Unit = {},
 ) {
     val areas = state.areas.filter { !it.hidden }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) } // null = Todas
@@ -118,6 +120,7 @@ fun AreasScreen(
         } else {
             OneArea(area, state, period, onOpenItem, onNewItem)
         }
+        focus()
     }
 }
 

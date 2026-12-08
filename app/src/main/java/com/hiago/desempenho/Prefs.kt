@@ -173,6 +173,59 @@ class Prefs(context: Context) {
         _readingTimer.value = t
     }
 
+    // ---------- pomodoro ----------
+
+    /**
+     * Pomodoro em andamento (sobrevive ao app fechado). Contando: termina em [startedAt] + [minutes].
+     * Pausado: [pausedLeftMs] guarda o que faltava.
+     */
+    data class FocusTimer(
+        val startedAt: Long,
+        val minutes: Int,
+        val areaId: Long? = null,
+        val taskId: Long? = null,
+        val pausedLeftMs: Long? = null,
+        val isBreak: Boolean = false,
+    ) {
+        val endsAt: Long get() = startedAt + minutes * 60_000L
+        fun leftMs(now: Long): Long = pausedLeftMs ?: (endsAt - now).coerceAtLeast(0)
+        val running: Boolean get() = pausedLeftMs == null
+    }
+
+    private val _focusTimer = MutableStateFlow(
+        sp.getLong("foco_inicio", -1L).takeIf { it >= 0 }?.let { start ->
+            FocusTimer(
+                startedAt = start,
+                minutes = sp.getInt("foco_minutos", 25),
+                areaId = sp.getLong("foco_area", -1L).takeIf { it > 0 },
+                taskId = sp.getLong("foco_tarefa", -1L).takeIf { it > 0 },
+                pausedLeftMs = sp.getLong("foco_pausa", -1L).takeIf { it >= 0 },
+                isBreak = sp.getBoolean("foco_intervalo", false),
+            )
+        },
+    )
+    val focusTimer: StateFlow<FocusTimer?> = _focusTimer.asStateFlow()
+
+    fun setFocusTimer(t: FocusTimer?) {
+        sp.edit().apply {
+            listOf("foco_inicio", "foco_minutos", "foco_area", "foco_tarefa", "foco_pausa", "foco_intervalo").forEach { remove(it) }
+            if (t != null) {
+                putLong("foco_inicio", t.startedAt)
+                putInt("foco_minutos", t.minutes)
+                t.areaId?.let { putLong("foco_area", it) }
+                t.taskId?.let { putLong("foco_tarefa", it) }
+                t.pausedLeftMs?.let { putLong("foco_pausa", it) }
+                putBoolean("foco_intervalo", t.isBreak)
+            }
+        }.apply()
+        _focusTimer.value = t
+    }
+
+    /** Duração preferida do foco e da pausa (min). */
+    val focusMinutes: Int get() = sp.getInt("foco_padrao", 25)
+    val breakMinutes: Int get() = sp.getInt("pausa_padrao", 5)
+    fun setFocusDefaults(focus: Int, pause: Int) { sp.edit().putInt("foco_padrao", focus).putInt("pausa_padrao", pause).apply() }
+
     // ---------- corpo ----------
 
     private val _bodyGoals = MutableStateFlow(
