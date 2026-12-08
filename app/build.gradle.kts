@@ -70,8 +70,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
-    // Health Connect: leitura de passos, sono e peso (opcional, em Corpo)
-    implementation("androidx.health.connect:connect-client:1.1.0")
+    // Health Connect: leitura de passos, sono e peso (opcional, em Corpo).
+    // 1.1.0-rc01: a 1.1.0 final pede compileSdk 36 e AGP 8.9.1; esta compila com o SDK 35 e o AGP 8.7 daqui.
+    implementation("androidx.health.connect:connect-client:1.1.0-rc01")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")
