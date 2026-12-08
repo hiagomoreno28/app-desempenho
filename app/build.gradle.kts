@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "com.hiago.desempenho"
-    compileSdk = 35
+    // 36 por causa do Health Connect; o targetSdk (comportamento em execução) continua 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.hiago.desempenho"
@@ -69,6 +70,14 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    // bloqueio com digital (BiometricPrompt precisa de FragmentActivity)
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    // instala os perfis de inicialização que vêm com o Compose: o app abre e rola mais rápido
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    // Health Connect: leitura de passos, sono e peso (opcional, em Corpo). Pede compileSdk 36 e AGP 8.9.1.
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")

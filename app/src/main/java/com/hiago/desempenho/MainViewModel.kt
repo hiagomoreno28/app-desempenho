@@ -66,6 +66,10 @@ import com.hiago.desempenho.data.StudySession
 import com.hiago.desempenho.data.Plan
 import com.hiago.desempenho.data.Subscription
 import com.hiago.desempenho.data.AreaGoal
+import com.hiago.desempenho.data.Workout
+import com.hiago.desempenho.data.WorkoutSet
+import com.hiago.desempenho.data.BodyMeasure
+import com.hiago.desempenho.data.StoicPractice
 import com.hiago.desempenho.data.Wish
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +78,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -142,6 +149,10 @@ data class AppState(
     /** Assinaturas pela próxima renovação. */
     val subscriptions: List<Subscription> = emptyList(),
     val areaGoals: List<AreaGoal> = emptyList(),
+    val workouts: List<Workout> = emptyList(),
+    val workoutSets: List<WorkoutSet> = emptyList(),
+    val measures: List<BodyMeasure> = emptyList(),
+    val practices: List<StoicPractice> = emptyList(),
 ) {
     fun deck(id: Long?): Deck? = id?.let { d -> decks.firstOrNull { it.id == d } }
     fun course(id: Long?): Course? = id?.let { c -> courses.firstOrNull { it.id == c } }
@@ -245,9 +256,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dao.areaGoals(),
     ) { c, w, s, g -> c.copy(wishes = w, subscriptions = s, areaGoals = g) }
 
-    /** Corpo, Mente, Produtividade e Estudo juntos (o combine aceita no máximo 5 fluxos). */
-    private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow, studyFlow) { b, m, p, st ->
+    private val trainFlow = combine(dao.workouts(), dao.workoutSets(), dao.measures(), dao.practices()) { w, s, m, p ->
+        Backup.Content(emptyList(), emptyList(), emptyList(), emptyList(), workouts = w, workoutSets = s, measures = m, practices = p)
+    }
+
+    /** Corpo, Mente, Produtividade, Estudo e Treinos juntos (o combine aceita no máximo 5 fluxos). */
+    private val lifeFlow = combine(bodyFlow, mindFlow, prodFlow, studyFlow, trainFlow) { b, m, p, st, tr ->
         b.copy(
+            workouts = tr.workouts, workoutSets = tr.workoutSets, measures = tr.measures, practices = tr.practices,
             moods = m.moods, gratitude = m.gratitude, breath = m.breath,
             projects = p.projects, tasks = p.tasks, pomodoros = p.pomodoros, weekPlans = p.weekPlans,
             decks = st.decks, cards = st.cards, courses = st.courses, studySessions = st.studySessions, languages = st.languages,
@@ -272,11 +288,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             moods = bd.moods, gratitude = bd.gratitude, breath = bd.breath,
             projects = bd.projects, tasks = bd.tasks, pomodoros = bd.pomodoros, weekPlans = bd.weekPlans,
             decks = bd.decks, cards = bd.cards, courses = bd.courses, studySessions = bd.studySessions, languages = bd.languages,
-            wishes = bd.wishes, subscriptions = bd.subscriptions, areaGoals = bd.areaGoals), demo = false)
+            wishes = bd.wishes, subscriptions = bd.subscriptions, areaGoals = bd.areaGoals,
+            workouts = bd.workouts, workoutSets = bd.workoutSets, measures = bd.measures, practices = bd.practices), demo = false)
     }
 
     val state: StateFlow<AppState> =
         combine(real, demo) { r, d -> if (d == null) r else build(r.today, d, demo = true) }
+            // desempenho: ordena, agrupa e já calcula as métricas mais usadas fora da thread da tela,
+            // e pula estados intermediários quando várias tabelas mudam juntas (ex.: ao abrir o app)
+            .conflate()
+            .map { s -> s.also { it.withMoney; it.daysWithEntries; it.loggingStreak } }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState())
 
     private fun build(t: Long, c: Backup.Content, demo: Boolean) = AppState(
@@ -320,6 +342,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         wishes = c.wishes.sortedWith(compareBy({ it.boughtDay != null }, { it.position }, { it.id })),
         subscriptions = c.subscriptions.sortedWith(compareBy({ !it.active }, { it.nextDay }, { it.id })),
         areaGoals = c.areaGoals.sortedWith(compareBy({ it.doneDay != null }, { it.endDay }, { it.position }, { it.id })),
+        workouts = c.workouts.sortedWith(compareByDescending<Workout> { it.day }.thenByDescending { it.id }),
+        workoutSets = c.workoutSets.sortedWith(compareBy({ it.workoutId }, { it.position }, { it.id })),
+        measures = c.measures.sortedByDescending { it.day },
+        practices = c.practices.sortedWith(compareByDescending<StoicPractice> { it.day }.thenByDescending { it.id }),
     )
 
     /** No modo exemplo nada é gravado: avisa e devolve true. */
@@ -558,6 +584,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Troca a cor da área; os itens dela que usavam a cor antiga acompanham (os de cor própria ficam). */
+    fun setAreaColor(area: Area, colorIndex: Int) {
+        if (locked() || area.colorIndex == colorIndex) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.updateArea(area.copy(colorIndex = colorIndex))
+                dao.updateItems(
+                    dao.allItemsOnce().filter { it.areaId == area.id && it.colorIndex == area.colorIndex }.map { it.copy(colorIndex = colorIndex) },
+                )
+            }
+        }
+    }
+
     /** Apaga a área; os itens dela ficam sem área (nada se perde). */
     fun deleteArea(area: Area) {
         if (locked()) return
@@ -594,7 +633,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val group = if (installments > 1) dao.nextInstallmentGroup() else 0L
+            val st = state.value
+            val cat = st.moneyCategories.firstOrNull { it.id == entry.categoryId }
+            val before = Money.byCategory(Money.inMonth(st.money, Money.month(entry.day)))[entry.categoryId] ?: 0.0
             dao.insertMoneyEntries(Money.splitInstallments(entry, entry.amount, installments, group))
+            val budget = cat?.budget
+            val added = if (installments > 1) entry.amount / installments else entry.amount
+            if (entry.kind == MoneyKind.Expense && budget != null && budget > 0 && before <= budget && before + added > budget) {
+                _message.value = "${cat.name} passou do orçamento do mês: ${String.format(java.util.Locale.forLanguageTag("pt-BR"), "R$ %.0f de %.0f", before + added, budget)}."
+                return@launch
+            }
             _message.value = when {
                 installments > 1 -> "Lançado em $installments parcelas."
                 entry.kind == MoneyKind.Income -> "Entrada lançada."
@@ -1316,6 +1364,110 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.deleteWish(w.id) }
     }
 
+    // ---------- extrato do banco ----------
+
+    fun importStatement(entries: List<MoneyEntry>, onDone: (Int) -> Unit = {}) {
+        if (locked()) return
+        if (entries.isEmpty()) return
+        viewModelScope.launch {
+            dao.insertMoneyEntries(entries)
+            _message.value = if (entries.size == 1) "1 lançamento importado." else "${entries.size} lançamentos importados."
+            onDone(entries.size)
+        }
+    }
+
+    // ---------- treinos e medidas ----------
+
+    /** Treino de hoje (cria se não houver) e devolve o id em [onId]. */
+    fun startWorkout(name: String, onId: (Long) -> Unit = {}) {
+        if (locked()) return
+        viewModelScope.launch {
+            val id = dao.insertWorkout(Workout(day = today.value, name = name.trim().ifEmpty { "Treino" }))
+            onId(id)
+        }
+    }
+
+    fun saveWorkout(w: Workout) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertWorkout(w.copy(name = w.name.trim().ifEmpty { "Treino" })) }
+    }
+
+    fun deleteWorkout(w: Workout) {
+        if (locked()) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.deleteSetsOf(w.id)
+                dao.deleteWorkout(w.id)
+            }
+        }
+    }
+
+    fun addSet(workoutId: Long, exercise: String, reps: Int, weight: Double) {
+        if (locked()) return
+        val ex = exercise.trim()
+        if (ex.isEmpty() || reps <= 0) return
+        viewModelScope.launch {
+            dao.upsertWorkoutSet(WorkoutSet(workoutId = workoutId, exercise = ex, position = dao.nextSetPosition(workoutId), reps = reps, weight = weight.coerceAtLeast(0.0)))
+        }
+    }
+
+    fun deleteSet(s: WorkoutSet) {
+        if (locked()) return
+        viewModelScope.launch { dao.deleteWorkoutSet(s.id) }
+    }
+
+    fun saveMeasure(m: BodyMeasure) {
+        if (locked()) return
+        viewModelScope.launch { if (m.isEmpty) dao.deleteMeasure(m.day) else dao.upsertMeasure(m) }
+    }
+
+    // ---------- Health Connect ----------
+
+    data class Health(val connected: Boolean = false, val steps: Long? = null, val sleepImported: SleepLog? = null)
+
+    private val _health = MutableStateFlow(Health())
+    val health: StateFlow<Health> = _health.asStateFlow()
+
+    /**
+     * Lê o Health Connect: passos ficam só na tela; a noite de sono e o peso entram no app
+     * quando ainda não há registro daquele dia (o que foi lançado à mão vale mais).
+     */
+    fun syncHealth() {
+        if (demo.value != null) return
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val ok = runCatching { HealthSync.granted(ctx).isNotEmpty() }.getOrDefault(false)
+            if (!ok) { _health.value = Health(); return@launch }
+            val r = runCatching { HealthSync.read(ctx, today.value) }.getOrNull() ?: return@launch
+            var imported: SleepLog? = null
+            r.sleep?.let { s ->
+                if (dao.allSleepOnce().none { it.day == s.day }) { dao.upsertSleep(s); imported = s }
+            }
+            r.weight?.let { (day, kg) ->
+                val cur = dao.allMeasuresOnce().firstOrNull { it.day == day }
+                if (cur?.weight == null) dao.upsertMeasure((cur ?: BodyMeasure(day)).copy(weight = Math.round(kg * 10) / 10.0))
+            }
+            _health.value = Health(connected = true, steps = r.steps, sleepImported = imported ?: state.value.sleepOn(today.value))
+        }
+    }
+
+    // ---------- práticas estoicas ----------
+
+    fun savePractice(p: StoicPractice) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertPractice(p.copy(note = p.note.trim())) }
+    }
+
+    fun deletePractice(p: StoicPractice) {
+        if (locked()) return
+        viewModelScope.launch { dao.deletePractice(p.id) }
+    }
+
+    fun setNoteDaily(n: BookNote, daily: Boolean) {
+        if (locked()) return
+        viewModelScope.launch { dao.upsertBookNote(n.copy(daily = daily)) }
+    }
+
     // ---------- metas com prazo ----------
 
     fun saveAreaGoal(g: AreaGoal) {
@@ -1420,6 +1572,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     wishes = dao.allWishesOnce(),
                     subscriptions = dao.allSubscriptionsOnce(),
                     areaGoals = dao.allAreaGoalsOnce(),
+                    workouts = dao.allWorkoutsOnce(),
+                    workoutSets = dao.allWorkoutSetsOnce(),
+                    measures = dao.allMeasuresOnce(),
+                    practices = dao.allPracticesOnce(),
                 )
                 val json = Backup.toJson(content, LocalDate.now())
                 withContext(Dispatchers.IO) {
@@ -1563,6 +1719,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // as áreas foram trocadas: as metas antigas apontariam para áreas que não existem mais
                     dao.deleteAllAreaGoals()
                     dao.insertAreaGoals(c.areaGoals)
+                    // backup sem treinos e medidas (versões antigas) não apaga os atuais
+                    if (c.hasTrain) {
+                        dao.deleteAllWorkoutSets()
+                        dao.deleteAllWorkouts()
+                        dao.deleteAllMeasures()
+                        dao.insertWorkouts(c.workouts)
+                        dao.insertWorkoutSets(c.workoutSets)
+                        dao.insertMeasures(c.measures)
+                    }
+                    if (c.hasPractices) {
+                        dao.deleteAllPractices()
+                        dao.insertPractices(c.practices)
+                    }
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)
                 if (c.hasBody) Reminders.scheduleFast(getApplication(), dao.runningFast())

@@ -36,6 +36,18 @@ class Prefs(context: Context) {
         _onlyMissing.value = v
     }
 
+    /** De onde vem a frase do dia: estoicas, destaques dos livros ou os dois alternando. */
+    private val _quoteMix = MutableStateFlow(
+        runCatching { com.hiago.desempenho.data.DailyQuote.Mix.valueOf(sp.getString("frase_mistura", null) ?: "Both") }
+            .getOrDefault(com.hiago.desempenho.data.DailyQuote.Mix.Both),
+    )
+    val quoteMix: StateFlow<com.hiago.desempenho.data.DailyQuote.Mix> = _quoteMix.asStateFlow()
+
+    fun setQuoteMix(v: com.hiago.desempenho.data.DailyQuote.Mix) {
+        sp.edit().putString("frase_mistura", v.name).apply()
+        _quoteMix.value = v
+    }
+
     /** Último período escolhido em cada tela (7, 30, 90 ou 365 dias). */
     fun period(screen: String): Int = sp.getInt("periodo_$screen", 30)
     fun setPeriod(screen: String, days: Int) { sp.edit().putInt("periodo_$screen", days).apply() }
@@ -67,6 +79,22 @@ class Prefs(context: Context) {
     private val _subsReminder = MutableStateFlow(sp.getBoolean("lembrete_assinaturas", true))
     val subsReminder: StateFlow<Boolean> = _subsReminder.asStateFlow()
     fun setSubsReminder(v: Boolean) { sp.edit().putBoolean("lembrete_assinaturas", v).apply(); _subsReminder.value = v }
+
+    /** Avisos do Dinheiro: contas fixas (2 dias antes e no dia) e categoria que passou do orçamento. */
+    private val _moneyAlerts = MutableStateFlow(sp.getBoolean("avisos_dinheiro", true))
+    val moneyAlerts: StateFlow<Boolean> = _moneyAlerts.asStateFlow()
+    fun setMoneyAlerts(v: Boolean) { sp.edit().putBoolean("avisos_dinheiro", v).apply(); _moneyAlerts.value = v }
+
+    /** Categorias já avisadas no mês ("202612:1,4"), para não repetir o aviso de orçamento. */
+    fun budgetWarned(month: Int): Set<Long> {
+        val raw = sp.getString("orcamento_avisado", "") ?: ""
+        if (!raw.startsWith("$month:")) return emptySet()
+        return raw.substringAfter(':').split(',').mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    fun setBudgetWarned(month: Int, ids: Set<Long>) {
+        sp.edit().putString("orcamento_avisado", "$month:" + ids.joinToString(",")).apply()
+    }
 
     /** Cartão "Primeiros passos" em Hoje: só para quem acabou de passar pelo primeiro uso, até fechar ou concluir. */
     private val _firstSteps = MutableStateFlow(sp.getBoolean("primeiros_passos", false))
@@ -357,6 +385,46 @@ class Prefs(context: Context) {
         sp.edit().putBoolean("corpo_em_hoje", v).apply()
         _bodyOnToday.value = v
     }
+
+    /** Cor de destaque escolhida em Ajustes › Aparência. */
+    private val _accent = MutableStateFlow(
+        runCatching { com.hiago.desempenho.ui.theme.Accent.valueOf(sp.getString("destaque", null) ?: "Azul") }
+            .getOrDefault(com.hiago.desempenho.ui.theme.Accent.Azul),
+    )
+    val accent: StateFlow<com.hiago.desempenho.ui.theme.Accent> = _accent.asStateFlow()
+
+    fun setAccent(v: com.hiago.desempenho.ui.theme.Accent) {
+        sp.edit().putString("destaque", v.name).apply()
+        _accent.value = v
+    }
+
+    /** Bloqueio: hash do PIN com sal ("sal:hash"); null = desligado. Não vai para o backup. */
+    private val _lockHash = MutableStateFlow(sp.getString("bloqueio_pin", null))
+    val lockHash: StateFlow<String?> = _lockHash.asStateFlow()
+
+    fun setLockPin(hash: String?, length: Int) {
+        sp.edit().apply {
+            if (hash == null) remove("bloqueio_pin").remove("bloqueio_tam") else putString("bloqueio_pin", hash).putInt("bloqueio_tam", length)
+            putInt("bloqueio_erros", 0)
+        }.apply()
+        _lockHash.value = hash
+    }
+
+    /** Quantos números tem o PIN (a tela confere sozinha ao chegar nele). */
+    fun lockLength(): Int = sp.getInt("bloqueio_tam", 4)
+
+    /** Também aceita a digital (ou rosto) cadastrada no celular. */
+    private val _lockBiometric = MutableStateFlow(sp.getBoolean("bloqueio_digital", true))
+    val lockBiometric: StateFlow<Boolean> = _lockBiometric.asStateFlow()
+
+    fun setLockBiometric(v: Boolean) {
+        sp.edit().putBoolean("bloqueio_digital", v).apply()
+        _lockBiometric.value = v
+    }
+
+    /** Erros seguidos de PIN e quando foi o último (para a espera crescente). */
+    fun lockFailures(): Pair<Int, Long> = sp.getInt("bloqueio_erros", 0) to sp.getLong("bloqueio_erro_em", 0)
+    fun setLockFailures(count: Int, at: Long) { sp.edit().putInt("bloqueio_erros", count).putLong("bloqueio_erro_em", at).apply() }
 
     fun setTheme(mode: ThemeMode) {
         sp.edit().putString("tema", mode.name).apply()

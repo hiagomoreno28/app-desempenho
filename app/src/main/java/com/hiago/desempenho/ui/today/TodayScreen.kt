@@ -153,6 +153,8 @@ fun TodayScreen(
     onOnlyMissing: (Boolean) -> Unit = {},
     /** Abre a rotina da manhã guiada. */
     onMorning: () -> Unit = {},
+    /** De onde vem a frase do dia. */
+    quoteMix: com.hiago.desempenho.data.DailyQuote.Mix = com.hiago.desempenho.data.DailyQuote.Mix.Both,
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -295,8 +297,13 @@ fun TodayScreen(
         if (nextActions.isNotEmpty()) item(key = "proxima") { NextActionCard(nextActions, ::act) }
         if (day == state.today) {
             if (!hideExtras) item(key = "frase") {
-                val q = Stoic.quoteOf(state.today)
-                QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
+                val h = com.hiago.desempenho.data.DailyQuote.highlightOf(state.today, state.bookNotes, state.books, quoteMix)
+                if (h != null) {
+                    com.hiago.desempenho.ui.stoic.HighlightCard(h)
+                } else {
+                    val q = Stoic.quoteOf(state.today)
+                    QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
+                }
             }
             if (!hideExtras) item(key = "revisoes") {
                 ReviewsCard(

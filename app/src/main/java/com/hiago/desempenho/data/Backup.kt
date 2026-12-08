@@ -45,6 +45,11 @@ import java.time.LocalDate
  *   "plan": { "wishes": [ { "name": "...", "price": 3500, "saved": 800, "monthly": 400, "account": null, "added": "2026-12-07", "waitDays": 30 } ],
  *             "subscriptions": [ { "name": "...", "amount": 55.9, "cycle": "Monthly", "next": "2026-12-15", "category": 3, "remindDays": 3 } ] }
  *
+ *   "train": { "workouts": [ { "id": 1, "day": "2026-12-07", "name": "Treino A", "note": "" } ],
+ *              "sets": [ { "workout": 1, "exercise": "Supino reto", "position": 0, "reps": 8, "weight": 62.5 } ],
+ *              "measures": [ { "day": "2026-12-07", "weight": 81.4, "waist": 86, "chest": null, "arm": 36, "hip": null, "fat": 18 } ] }
+ *   "practices": [ { "day": "2026-12-07", "exercise": "cima", "note": "..." } ]
+ *
  *   "goals": [ { "area": 1, "title": "Estudar 20 h em dezembro", "item": 4, "target": 20, "unit": "h",
  *                "start": "2026-12-01", "end": "2026-12-31", "manual": 0, "done": null } ]
  *
@@ -100,7 +105,13 @@ object Backup {
         val wishes: List<Wish> = emptyList(),
         val subscriptions: List<Subscription> = emptyList(),
         val areaGoals: List<AreaGoal> = emptyList(),
+        val workouts: List<Workout> = emptyList(),
+        val workoutSets: List<WorkoutSet> = emptyList(),
+        val measures: List<BodyMeasure> = emptyList(),
+        val practices: List<StoicPractice> = emptyList(),
     ) {
+        val hasTrain: Boolean get() = workouts.isNotEmpty() || measures.isNotEmpty()
+        val hasPractices: Boolean get() = practices.isNotEmpty()
         val hasGoals: Boolean get() = areaGoals.isNotEmpty()
         val hasPlan: Boolean get() = wishes.isNotEmpty() || subscriptions.isNotEmpty()
         val hasStudy: Boolean
@@ -264,7 +275,7 @@ object Backup {
         content.bookNotes.sortedWith(compareBy({ it.day }, { it.id })).forEach { n ->
             bookNotes.put(
                 JSONObject().put("book", n.bookId ?: JSONObject.NULL).put("day", day(n.day)).put("kind", n.kind.name)
-                    .put("text", n.text).put("page", n.page ?: JSONObject.NULL).put("favorite", n.favorite),
+                    .put("text", n.text).put("page", n.page ?: JSONObject.NULL).put("favorite", n.favorite).put("daily", n.daily),
             )
         }
         val reading = JSONObject().put("books", books).put("sessions", sessions).put("notes", bookNotes)
@@ -290,6 +301,12 @@ object Backup {
             .put("study", studyJson(content))
             .put("plan", planJson(content))
             .put("goals", goalsJson(content))
+            .put("train", trainJson(content))
+            .put("practices", JSONArray().also { a ->
+                content.practices.sortedWith(compareBy({ it.day }, { it.id })).forEach { p ->
+                    a.put(JSONObject().put("day", LocalDate.ofEpochDay(p.day).toString()).put("exercise", p.exercise).put("note", p.note))
+                }
+            })
             .toString(2)
     }
 
@@ -398,6 +415,75 @@ object Backup {
             )
         }
         return JSONObject().put("decks", decks).put("cards", cards).put("courses", courses).put("sessions", sessions).put("languages", languages)
+    }
+
+    private fun trainJson(content: Content): JSONObject {
+        fun day(d: Long) = LocalDate.ofEpochDay(d).toString()
+        fun opt(v: Double?): Any = v ?: JSONObject.NULL
+        val workouts = JSONArray()
+        content.workouts.sortedWith(compareBy({ it.day }, { it.id })).forEach { w ->
+            workouts.put(JSONObject().put("id", w.id).put("day", day(w.day)).put("name", w.name).put("note", w.note))
+        }
+        val sets = JSONArray()
+        content.workoutSets.sortedWith(compareBy({ it.workoutId }, { it.position }, { it.id })).forEach { x ->
+            sets.put(JSONObject().put("workout", x.workoutId).put("exercise", x.exercise).put("position", x.position).put("reps", x.reps).put("weight", x.weight))
+        }
+        val measures = JSONArray()
+        content.measures.sortedBy { it.day }.forEach { m ->
+            measures.put(
+                JSONObject().put("day", day(m.day)).put("weight", opt(m.weight)).put("waist", opt(m.waist)).put("chest", opt(m.chest))
+                    .put("arm", opt(m.arm)).put("hip", opt(m.hip)).put("fat", opt(m.fat)),
+            )
+        }
+        return JSONObject().put("workouts", workouts).put("sets", sets).put("measures", measures)
+    }
+
+    private class TrainPart(val workouts: List<Workout>, val sets: List<WorkoutSet>, val measures: List<BodyMeasure>, val practices: List<StoicPractice>)
+
+    private fun readTrain(root: JSONObject): TrainPart {
+        val t = root.optJSONObject("train") ?: JSONObject()
+        fun optDay(o: JSONObject, k: String) = if (!o.has(k) || o.isNull(k)) null else o.optString(k).takeIf { it.isNotEmpty() }?.let { runCatching { parseDay(it) }.getOrNull() }
+        val ids = mutableMapOf<Long, Long>()
+        val workouts = mutableListOf<Workout>()
+        val wArr = t.optJSONArray("workouts") ?: JSONArray()
+        for (i in 0 until wArr.length()) {
+            val o = wArr.optJSONObject(i) ?: continue
+            val day = optDay(o, "day") ?: continue
+            val id = (workouts.size + 1).toLong()
+            ids[o.optLong("id", id)] = id
+            workouts += Workout(id = id, day = day, name = o.optString("name").trim().ifEmpty { "Treino" }, note = o.optString("note"))
+        }
+        val sets = mutableListOf<WorkoutSet>()
+        val sArr = t.optJSONArray("sets") ?: JSONArray()
+        for (i in 0 until sArr.length()) {
+            val o = sArr.optJSONObject(i) ?: continue
+            val w = optLong(o, "workout")?.let { ids[it] } ?: continue
+            val ex = o.optString("exercise").trim()
+            if (ex.isEmpty()) continue
+            sets += WorkoutSet(
+                id = (sets.size + 1).toLong(), workoutId = w, exercise = ex, position = o.optInt("position", i),
+                reps = o.optInt("reps", 0).coerceAtLeast(0), weight = (optDouble(o, "weight") ?: 0.0).coerceAtLeast(0.0),
+            )
+        }
+        val measures = mutableListOf<BodyMeasure>()
+        val mArr = t.optJSONArray("measures") ?: JSONArray()
+        for (i in 0 until mArr.length()) {
+            val o = mArr.optJSONObject(i) ?: continue
+            val day = optDay(o, "day") ?: continue
+            fun v(k: String) = optDouble(o, k)?.takeIf { it > 0 }
+            val m = BodyMeasure(day, v("weight"), v("waist"), v("chest"), v("arm"), v("hip"), v("fat"))
+            if (!m.isEmpty) measures += m
+        }
+        val practices = mutableListOf<StoicPractice>()
+        val pArr = root.optJSONArray("practices") ?: JSONArray()
+        for (i in 0 until pArr.length()) {
+            val o = pArr.optJSONObject(i) ?: continue
+            val day = optDay(o, "day") ?: continue
+            val ex = o.optString("exercise").trim()
+            if (ex.isEmpty()) continue
+            practices += StoicPractice(id = (practices.size + 1).toLong(), day = day, exercise = ex, note = o.optString("note"))
+        }
+        return TrainPart(workouts, sets, measures.distinctBy { it.day }, practices)
     }
 
     private fun goalsJson(content: Content): JSONArray {
@@ -1014,6 +1100,7 @@ object Backup {
                 text = text,
                 page = optLong(o, "page")?.toInt(),
                 favorite = o.optBoolean("favorite", false),
+                daily = o.optBoolean("daily", false),
             )
         }
         val goals = rd.optJSONObject("goals")?.let { g ->
@@ -1029,6 +1116,7 @@ object Backup {
         val prod = readProd(root, areaIds)
         val study = readStudy(root, areaIds)
         val (wishes, subscriptions) = readPlan(root, accIds, catIds)
+        val train = readTrain(root)
         return Content(
             areas, items, entries.distinctBy { it.itemId to it.day }, notes.distinctBy { it.day },
             moneyCategories = cats, money = money, recurring = rec, wealth = wealth.distinctBy { it.day },
@@ -1042,6 +1130,7 @@ object Backup {
             decks = study.decks, cards = study.cards, courses = study.courses, studySessions = study.sessions, languages = study.languages,
             wishes = wishes, subscriptions = subscriptions,
             areaGoals = readGoals(root, areaIds, itemIds),
+            workouts = train.workouts, workoutSets = train.sets, measures = train.measures, practices = train.practices,
         )
     }
 

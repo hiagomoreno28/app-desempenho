@@ -44,7 +44,7 @@ enum class MindSection(val label: String) { Diario("Diário"), Leitura("Leitura"
 
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) {
-    Revisoes("Revisões"), Humor("Humor"), Gratidao("Gratidão"), Respirar("Respirar"),
+    Revisoes("Revisões"), Praticas("Práticas"), Busca("Busca"), Humor("Humor"), Gratidao("Gratidão"), Respirar("Respirar"),
     Controle("Controle"), Frases("Frases"), Memento("Memento mori"),
 }
 
@@ -137,7 +137,7 @@ fun DiaryScreen(
                 }
             }
             DiaryTab.Memento -> com.hiago.desempenho.ui.stoic.MementoMori(birth, state.today, onBirth)
-            DiaryTab.Humor, DiaryTab.Gratidao, DiaryTab.Respirar -> extra(tab)
+            DiaryTab.Humor, DiaryTab.Gratidao, DiaryTab.Respirar, DiaryTab.Praticas, DiaryTab.Busca -> extra(tab)
         }
     }
     control?.let { c ->
