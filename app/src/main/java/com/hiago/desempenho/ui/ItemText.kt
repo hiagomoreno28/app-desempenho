@@ -5,6 +5,7 @@ import com.hiago.desempenho.data.Frequency
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.ItemType
 import com.hiago.desempenho.data.Logic
+import com.hiago.desempenho.data.Slots
 import com.hiago.desempenho.ui.components.diasText
 import com.hiago.desempenho.ui.components.fmt
 
@@ -34,6 +35,25 @@ object ItemText {
         val g = item.goal ?: return null
         val unit = if (item.unit.isBlank()) "" else " ${item.unit}"
         return "${fmt(g)}$unit por ${if (item.goalWeekly) "semana" else "dia"}"
+    }
+
+    /**
+     * Complemento de horário na linha de Hoje: " · 14:00–15:00" ou " · meta parcial 1 L até 15:00".
+     * Fora de hoje, só os blocos.
+     */
+    fun schedule(item: Item, current: Double?, today: Boolean): String {
+        val slots = Slots.parse(item.slots)
+        val parts = mutableListOf<String>()
+        if (slots.isNotEmpty()) parts += Slots.label(slots)
+        val g = item.goal
+        if (today && g != null && !item.goalWeekly) {
+            val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+            val ms = Slots.parseMilestones(item.milestones)
+            Slots.nextMilestone(ms, g, now)?.let { (at, amount) ->
+                if ((current ?: 0.0) < amount) parts += "${value(item, amount)} até ${Slots.hhmm(at)}"
+            }
+        }
+        return parts.joinToString("") { " · $it" }
     }
 
     private fun semanas(n: Int) = if (n == 1) "1 semana" else "$n semanas"

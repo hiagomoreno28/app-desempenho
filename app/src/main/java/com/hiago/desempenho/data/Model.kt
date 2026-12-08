@@ -66,6 +66,12 @@ data class Item(
     val createdDay: Long,
     val position: Int = 0,
     val archived: Boolean = false,
+    /** Blocos de horário em minutos do dia: "840-900,1200-1230" (14:00 às 15:00 e 20:00 às 20:30). */
+    @ColumnInfo(defaultValue = "") val slots: String = "",
+    /** Metas parciais ao longo do dia, acumuladas: "900=0.5;1260=1" (até 15:00, 0,5; até 21:00, 1). */
+    @ColumnInfo(defaultValue = "") val milestones: String = "",
+    /** Avisar no começo de cada bloco, se ainda estiver pendente. */
+    @ColumnInfo(defaultValue = "0") val slotReminder: Boolean = false,
 ) {
     val shortcutValues: List<Double>
         get() = shortcuts.split(',').mapNotNull { it.trim().replace(',', '.').toDoubleOrNull() }

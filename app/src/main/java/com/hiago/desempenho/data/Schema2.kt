@@ -227,3 +227,19 @@ object Schema13 {
 
     val statements: List<String> = Schema12.statements + plan
 }
+
+/** SQL da versão 14: horários e metas parciais nos itens. `SchemaTest` confere contra 14.json. */
+object Schema14 {
+    val plan: List<String> = listOf(
+        "ALTER TABLE `items` ADD COLUMN `slots` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `items` ADD COLUMN `milestones` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `items` ADD COLUMN `slotReminder` INTEGER NOT NULL DEFAULT 0",
+    )
+
+    val statements: List<String> = Schema13.statements.map {
+        if (it.startsWith("CREATE TABLE IF NOT EXISTS `items`")) {
+            it.removeSuffix(")") + ", `slots` TEXT NOT NULL DEFAULT '', `milestones` TEXT NOT NULL DEFAULT '', " +
+                "`slotReminder` INTEGER NOT NULL DEFAULT 0)"
+        } else it
+    }
+}

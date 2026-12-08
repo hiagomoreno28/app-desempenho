@@ -27,6 +27,15 @@ class Prefs(context: Context) {
         _groupByArea.value = v
     }
 
+    /** Hoje mostra só o que falta (esconde frase, feitos, o que não é para hoje e gastos). */
+    private val _onlyMissing = MutableStateFlow(sp.getBoolean("so_o_que_falta", false))
+    val onlyMissing: StateFlow<Boolean> = _onlyMissing.asStateFlow()
+
+    fun setOnlyMissing(v: Boolean) {
+        sp.edit().putBoolean("so_o_que_falta", v).apply()
+        _onlyMissing.value = v
+    }
+
     /** Último período escolhido em cada tela (7, 30, 90 ou 365 dias). */
     fun period(screen: String): Int = sp.getInt("periodo_$screen", 30)
     fun setPeriod(screen: String, days: Int) { sp.edit().putInt("periodo_$screen", days).apply() }

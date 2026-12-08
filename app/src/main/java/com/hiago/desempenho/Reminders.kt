@@ -17,6 +17,7 @@ import com.hiago.desempenho.data.Body
 import com.hiago.desempenho.data.Fast
 import com.hiago.desempenho.data.Nudges
 import com.hiago.desempenho.data.Plan
+import com.hiago.desempenho.data.Slots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,9 +41,10 @@ object Reminders {
     const val REVIEW = "revisao"
     const val READING = "leitura"
     const val MORNING = "manha"
+    const val SLOTS = "horarios"
     private const val EXTRA_KIND = "tipo"
 
-    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; else -> 103 }
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; SLOTS -> 110; else -> 103 }
 
     fun canNotify(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -116,6 +118,21 @@ object Reminders {
         if (r.morning) at(context, MORNING, Body.nextDaily(now, r.morningAt)) else cancel(context, MORNING)
     }
 
+    /** Começo do próximo bloco de horário dos itens que pedem lembrete. */
+    fun scheduleSlots(context: Context) {
+        val dao = (context.applicationContext as DesempenhoApp).db.dao()
+        CoroutineScope(Dispatchers.IO).launch {
+            val now = LocalDateTime.now()
+            val next = Slots.nextAlarm(dao.allItemsOnce(), now.hour * 60 + now.minute)
+            if (next == null) {
+                cancel(context, SLOTS)
+            } else {
+                val (offset, minute) = next
+                at(context, SLOTS, now.toLocalDate().plusDays(offset.toLong()).atTime(minute / 60, minute % 60))
+            }
+        }
+    }
+
     /** Reagenda tudo (boot, atualização do app, ajustes mudados). */
     fun rescheduleAll(context: Context) {
         scheduleWater(context)
@@ -123,6 +140,7 @@ object Reminders {
         scheduleFocus(context, (context.applicationContext as DesempenhoApp).prefs.focusTimer.value)
         scheduleSubscriptions(context)
         scheduleDaily(context)
+        scheduleSlots(context)
         val dao = (context.applicationContext as DesempenhoApp).db.dao()
         CoroutineScope(Dispatchers.IO).launch { scheduleFast(context, dao.runningFast()) }
     }
@@ -233,6 +251,30 @@ class ReminderReceiver : BroadcastReceiver() {
                             }
                         }
                         Reminders.scheduleDaily(context)
+                    } finally {
+                        result.finish()
+                    }
+                }
+            }
+            Reminders.SLOTS -> {
+                val result = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val dao = app.db.dao()
+                        val today = LocalDate.now().toEpochDay()
+                        val now = java.time.LocalTime.now()
+                        val pending = Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), today)
+                        val due = Slots.startingNow(pending, now.hour * 60 + now.minute)
+                        if (due.isNotEmpty()) {
+                            Reminders.notify(
+                                context, Reminders.SLOTS,
+                                if (due.size == 1) "Hora de ${due.first().name} ⏰" else "Hora de ${due.size} itens ⏰",
+                                due.joinToString(" · ") { i ->
+                                    i.name + (Slots.current(Slots.parse(i.slots), now.hour * 60 + now.minute)?.let { " até " + Slots.hhmm(it.end) } ?: "")
+                                },
+                            )
+                        }
+                        Reminders.scheduleSlots(context)
                     } finally {
                         result.finish()
                     }
