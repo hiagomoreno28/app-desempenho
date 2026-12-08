@@ -78,6 +78,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -291,6 +294,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val state: StateFlow<AppState> =
         combine(real, demo) { r, d -> if (d == null) r else build(r.today, d, demo = true) }
+            // desempenho: ordena, agrupa e já calcula as métricas mais usadas fora da thread da tela,
+            // e pula estados intermediários quando várias tabelas mudam juntas (ex.: ao abrir o app)
+            .conflate()
+            .map { s -> s.also { it.withMoney; it.daysWithEntries; it.loggingStreak } }
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState())
 
     private fun build(t: Long, c: Backup.Content, demo: Boolean) = AppState(
@@ -573,6 +581,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val clean = area.copy(name = area.name.trim())
             if (clean.name.isEmpty()) return@launch
             if (clean.id == 0L) dao.insertArea(clean.copy(position = dao.nextAreaPosition())) else dao.updateArea(clean)
+        }
+    }
+
+    /** Troca a cor da área; os itens dela que usavam a cor antiga acompanham (os de cor própria ficam). */
+    fun setAreaColor(area: Area, colorIndex: Int) {
+        if (locked() || area.colorIndex == colorIndex) return
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.updateArea(area.copy(colorIndex = colorIndex))
+                dao.updateItems(
+                    dao.allItemsOnce().filter { it.areaId == area.id && it.colorIndex == area.colorIndex }.map { it.copy(colorIndex = colorIndex) },
+                )
+            }
         }
     }
 

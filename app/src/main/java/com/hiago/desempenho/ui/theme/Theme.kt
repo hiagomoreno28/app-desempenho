@@ -14,6 +14,32 @@ import androidx.compose.ui.unit.dp
 
 enum class ThemeMode(val label: String) { System("Sistema"), Light("Claro"), Dark("Escuro"), Black("Preto") }
 
+/** Cor de destaque (botões, aba ativa, seleção). Azul é a original. */
+enum class Accent(
+    val label: String,
+    val light: Color, val lightContainer: Color, val onLightContainer: Color,
+    val dark: Color, val onDark: Color, val darkContainer: Color, val onDarkContainer: Color,
+) {
+    Azul("Azul", Tokens.PrimaryLight, Color(0xFFE3E8FD), Color(0xFF0E2178), Tokens.PrimaryDark, Color(0xFF0E1A5C), Color(0xFF2A3A8C), Color(0xFFDDE2FF)),
+    Verde("Verde", Color(0xFF1F8A5B), Color(0xFFDDF3E7), Color(0xFF0B3D26), Color(0xFF5FD39A), Color(0xFF00391F), Color(0xFF1E5A3D), Color(0xFFD2F5E2)),
+    Laranja("Laranja", Color(0xFFB85A1A), Color(0xFFFCE6D6), Color(0xFF5A2A06), Color(0xFFF2A36B), Color(0xFF4A2000), Color(0xFF6B3A14), Color(0xFFFFE2CC)),
+    Rosa("Rosa", Color(0xFFB8407E), Color(0xFFF9E0EE), Color(0xFF5A1239), Color(0xFFE9A3C9), Color(0xFF4A0F30), Color(0xFF6B2450), Color(0xFFFFD9EE)),
+    ;
+
+    fun primary(dark: Boolean) = if (dark) this.dark else light
+}
+
+private fun androidx.compose.material3.ColorScheme.withAccent(a: Accent, dark: Boolean) =
+    if (a == Accent.Azul) this else copy(
+        primary = a.primary(dark),
+        onPrimary = if (dark) a.onDark else Color.White,
+        primaryContainer = if (dark) a.darkContainer else a.lightContainer,
+        onPrimaryContainer = if (dark) a.onDarkContainer else a.onLightContainer,
+        secondaryContainer = if (dark) a.darkContainer else a.lightContainer,
+        onSecondaryContainer = if (dark) a.onDarkContainer else a.onLightContainer,
+        inversePrimary = a.primary(!dark),
+    )
+
 private val LightScheme = lightColorScheme(
     primary = Tokens.PrimaryLight,
     onPrimary = Color.White,
@@ -85,7 +111,7 @@ private val AppShapes = Shapes(
 )
 
 @Composable
-fun DesempenhoTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
+fun DesempenhoTheme(mode: ThemeMode = ThemeMode.System, accent: Accent = Accent.Azul, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
@@ -97,7 +123,7 @@ fun DesempenhoTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () 
                 mode == ThemeMode.Black -> BlackScheme
                 dark -> DarkScheme
                 else -> LightScheme
-            },
+            }.withAccent(accent, dark),
             typography = AppTypography,
             shapes = AppShapes,
             content = content,

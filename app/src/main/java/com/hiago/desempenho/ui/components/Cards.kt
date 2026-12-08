@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -304,6 +305,16 @@ suspend fun SnackbarHostState.showUndo(message: String, onUndo: () -> Unit) {
 /** Engrenagem que abre os Ajustes (fica no canto de cima das abas). */
 @Composable
 fun SettingsButton(onClick: () -> Unit) {
+    // a lupa da busca global fica ao lado da engrenagem em todas as abas
+    LocalSearchAction.current?.let { search ->
+        IconButton(onClick = search) {
+            Icon(
+                Icons.Rounded.Search,
+                contentDescription = "Buscar em todo o app",
+                tint = DesempenhoTheme.colors.textSecondary,
+            )
+        }
+    }
     IconButton(onClick = onClick) {
         Icon(
             Icons.Rounded.Settings,
@@ -312,3 +323,6 @@ fun SettingsButton(onClick: () -> Unit) {
         )
     }
 }
+
+/** Abre a busca global (null = sem lupa, por exemplo nas telas empilhadas). */
+val LocalSearchAction = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }

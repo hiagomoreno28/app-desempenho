@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
@@ -99,7 +100,12 @@ fun SettingsScreen(
     onReminders: () -> Unit = {},
     onRoutine: (wake: Int, sleep: Int) -> Unit = { _, _ -> },
     onRestartTips: () -> Unit = {},
+    areas: List<com.hiago.desempenho.data.Area> = emptyList(),
+    onAreaColor: (com.hiago.desempenho.data.Area, Int) -> Unit = { _, _ -> },
 ) {
+    var lockOpen by remember { mutableStateOf(false) }
+    if (lockOpen) LockDialog(prefs) { lockOpen = false }
+    val lockHash by prefs.lockHash.collectAsStateWithLifecycle()
     var challenges by remember { mutableStateOf(false) }
     if (challenges) {
         com.hiago.desempenho.ui.stoic.ChallengesDialog(existingItems, onAddChallenges) { challenges = false }
@@ -153,6 +159,9 @@ fun SettingsScreen(
             "Acordo ${Body.clock(routine.first)} · durmo ${Body.clock(routine.second)}", "acordar dormir rotina manhã noite", { routineOpen = true }))
         add(SettingEntry("Organização", Icons.Rounded.Category, "Áreas e itens", "Criar, editar, cores, reordenar e arquivar", "hábito meta área cor", onAreasItems))
         add(SettingEntry("Organização", Icons.Rounded.AcUnit, "Desafios de desconforto", "Banho frio, jejum, dia sem redes... na área Disciplina", "estoico disciplina", { challenges = true }))
+        add(SettingEntry("Privacidade e dados", Icons.Rounded.Lock, "Bloqueio com digital ou PIN",
+            if (lockHash != null) "Ligado · pede ao abrir e depois de 1 min fora do app" else "Desligado",
+            "senha pin digital biometria privacidade bloquear", { lockOpen = true }))
         add(SettingEntry("Privacidade e dados", Icons.Rounded.SaveAlt, "Backup e dados", backupText(last, today), "exportar restaurar importar exemplo json", onBackup, warn = late))
         add(SettingEntry("Privacidade e dados", Icons.Rounded.FitnessCenter,
             when {
@@ -176,7 +185,7 @@ fun SettingsScreen(
     }
     val q = query.trim().lowercase()
     val shown = if (q.isEmpty()) entries else entries.filter { "${it.section} ${it.title} ${it.subtitle.orEmpty()} ${it.keywords}".lowercase().contains(q) }
-    val showLook = q.isEmpty() || "aparência tema escuro claro preto cor hoje agrupar".contains(q)
+    val showLook = q.isEmpty() || "aparência tema escuro claro preto cor destaque área hoje agrupar frase".contains(q)
 
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -197,6 +206,10 @@ fun SettingsScreen(
                 if (showLook) {
                     SectionHeader("Aparência")
                     LookCard(theme, groupByArea, prefs)
+                    if (areas.isNotEmpty()) {
+                        SectionHeader("Cores por área")
+                        AreaColorsCard(areas, onAreaColor)
+                    }
                 }
                 return@forEach
             }
@@ -243,6 +256,8 @@ private fun LookCard(theme: ThemeMode, groupByArea: Boolean, prefs: Prefs) {
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
+        Spacer(Modifier.padding(top = 8.dp))
+        AccentRow(prefs)
         Spacer(Modifier.padding(top = 16.dp))
         Text("Agrupar Hoje por", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.padding(top = 8.dp))
@@ -275,12 +290,6 @@ private fun LookCard(theme: ThemeMode, groupByArea: Boolean, prefs: Prefs) {
             style = MaterialTheme.typography.bodySmall,
             color = DesempenhoTheme.colors.textSecondary,
             modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            "As cores de cada área mudam em Áreas e itens.",
-            style = MaterialTheme.typography.bodySmall,
-            color = DesempenhoTheme.colors.textSecondary,
-            modifier = Modifier.padding(top = 8.dp),
         )
     }
 }
