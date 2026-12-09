@@ -64,10 +64,11 @@ class BookLookupTest {
             if (url.contains("googleapis")) googleBody ?: error("429") else openLibrary
         }
         assertEquals("Meditações", BookLookup.search("meditações", fake(google)).first().title)
-        assertEquals(1, calls.size)
+        assertEquals(2, calls.size) // Google em português e em todos os idiomas
+        assertTrue(calls[0].contains("langRestrict=pt"))
         calls.clear()
         assertEquals("Meditations", BookLookup.search("meditations", fake(null)).first().title)
-        assertEquals(2, calls.size)
+        assertEquals(3, calls.size)
         assertEquals("Meditations", BookLookup.search("meditations", fake("""{"totalItems":0}""")).first().title)
         assertThrows(IllegalStateException::class.java) { BookLookup.search("x") { error("sem internet") } }
         assertEquals(emptyList<BookLookup.Found>(), BookLookup.search("  ") { error("não deveria buscar") })
@@ -110,8 +111,32 @@ class BookLookupTest {
         val calls = mutableListOf<String>()
         val r = BookLookup.search("4870000180042") { url -> calls += url; if (url.contains("googleapis")) "{\"totalItems\":0}" else "{\"docs\":[]}" }
         assertTrue(r.isEmpty())
-        assertEquals(2, calls.size)
-        assertTrue(calls[0].contains("q=4870000180042"))
-        assertTrue(calls[1].contains("q=4870000180042"))
+        assertEquals(3, calls.size)
+        assertTrue(calls.all { it.contains("q=4870000180042") })
+    }
+
+    @Test fun limpaLivroUmDaBusca() {
+        assertEquals("a guerra dos tronos", BookLookup.cleanQuery("a guerra dos tronos livro 1"))
+        assertEquals("Harry Potter", BookLookup.cleanQuery("Harry Potter volume 3"))
+        assertEquals("Duna", BookLookup.cleanQuery("Duna pdf"))
+        assertEquals("1984", BookLookup.cleanQuery("1984"))
+        assertEquals("livro 1", BookLookup.cleanQuery("livro 1"))
+    }
+
+    @Test fun livroCertoApareceEmPrimeiro() {
+        fun f(t: String, a: String, lang: String = "", cover: String = "") = BookLookup.Found(t, a, 0, "", cover, "Google Books", lang)
+        val found = listOf(
+            f("Game of Thrones and Philosophy", "Henry Jacoby", "en"),
+            f("Tronos de vidro", "Fulano", "pt"),
+            f("A Guerra dos Tronos", "George R. R. Martin", "pt", "https://capa"),
+            f("A Game of Thrones", "George R. R. Martin", "en"),
+            f("A Guerra dos Tronos", "George R. R. Martin", "pt", "https://capa"),
+        )
+        val r = BookLookup.rank("a guerra dos tronos", found)
+        assertEquals("A Guerra dos Tronos", r.first().title)
+        assertEquals(4, r.size) // repetido some
+        val calls = mutableListOf<String>()
+        BookLookup.search("a guerra dos tronos livro 1") { url -> calls += url; "{}" }
+        assertTrue(calls.all { it.contains("q=a+guerra+dos+tronos&") })
     }
 }

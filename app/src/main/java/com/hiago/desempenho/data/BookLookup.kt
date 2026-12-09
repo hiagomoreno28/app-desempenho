@@ -20,6 +20,8 @@ object BookLookup {
         /** Endereço https da capa ("" = sem capa). */
         val cover: String,
         val source: String,
+        /** Idioma da edição ("pt", "en"...; "" = não informado). */
+        val language: String = "",
     )
 
     /** Só os dígitos (e o X final do ISBN-10) de um código digitado como "ISBN 978-85-..." ou "978 85 ...". */
@@ -78,10 +80,52 @@ object BookLookup {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    fun googleUrl(query: String): String {
+    fun googleUrl(query: String, lang: String? = null): String {
         val q = isbnOf(query)?.let { "isbn:$it" } ?: query.trim()
-        return "https://www.googleapis.com/books/v1/volumes?q=${enc(q)}&maxResults=12&printType=books"
+        return "https://www.googleapis.com/books/v1/volumes?q=${enc(q)}&maxResults=20&printType=books" +
+            (lang?.let { "&langRestrict=$it" } ?: "")
     }
+
+    private val noise = Regex(
+        """\b(livro|vol\.?|volume|parte|tomo|book|n[ºo°]\.?)\s*(\d+|[ivx]+)\b|\b(o livro|livro|pdf|ebook|e-book)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Tira da busca o que atrapalha as bases ("livro 1", "volume 2", "pdf"): "a guerra dos tronos livro 1" -> "a guerra dos tronos". */
+    fun cleanQuery(text: String): String =
+        text.replace(noise, " ").replace(Regex("""\s+"""), " ").trim().ifEmpty { text.trim() }
+
+    private val stop = setOf("a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "um", "uma", "the", "of", "and")
+
+    /** Sem acento, minúsculo, só letras e números. */
+    fun norm(text: String): String =
+        java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("""\p{M}+"""), "").replace(Regex("""[^a-z0-9]+"""), " ").trim()
+
+    /** Pontua quanto o resultado combina com a busca: palavras no título valem mais, edição em português ganha bônus. */
+    fun score(query: String, f: Found): Int {
+        val q = norm(query)
+        val words = q.split(" ").filter { it.isNotEmpty() && it !in stop }
+        val title = norm(f.title)
+        val all = "$title ${norm(f.author)}"
+        val titleHits = words.count { w -> title.split(" ").any { it == w } }
+        val anyHits = words.count { w -> all.contains(w) }
+        var s = titleHits * 10 + (anyHits - titleHits) * 4
+        if (words.isNotEmpty() && titleHits == words.size) s += 15
+        if (q.isNotEmpty() && (title == q || title.startsWith("$q "))) s += 20
+        if (f.language == "pt") s += 8
+        if (f.cover.isNotEmpty()) s += 2
+        if (f.pages > 0) s += 1
+        return s
+    }
+
+    /** Junta resultados repetidos (mesmo título e autor) e ordena do mais parecido para o menos. */
+    fun rank(query: String, found: List<Found>, limit: Int = 12): List<Found> =
+        found.distinctBy { norm(it.title) + "|" + norm(it.author) + "|" + it.language }
+            .withIndex()
+            .sortedWith(compareByDescending<IndexedValue<Found>> { score(query, it.value) }.thenBy { it.index })
+            .map { it.value }
+            .take(limit)
 
     /** BrasilAPI junta CBL (Câmara Brasileira do Livro), Mercado Editorial, Open Library e Google Books. */
     fun brasilApiUrl(isbn: String) = "https://brasilapi.com.br/api/isbn/v1/$isbn"
@@ -104,10 +148,10 @@ object BookLookup {
     }
 
     fun openLibraryUrl(query: String): String {
-        val fields = "title,subtitle,author_name,number_of_pages_median,cover_i,isbn"
+        val fields = "title,subtitle,author_name,number_of_pages_median,cover_i,isbn,language"
         val isbn = isbnOf(query)
         return if (isbn != null) "https://openlibrary.org/search.json?isbn=$isbn&limit=12&fields=$fields"
-        else "https://openlibrary.org/search.json?q=${enc(query.trim())}&limit=12&fields=$fields"
+        else "https://openlibrary.org/search.json?q=${enc(query.trim())}&limit=20&lang=pt&fields=$fields"
     }
 
     /** Resultados do Google Books (volumes). */
@@ -132,6 +176,7 @@ object BookLookup {
                 isbn = isbn,
                 cover = cover,
                 source = "Google Books",
+                language = v.optString("language").take(2),
             )
         }
     }
@@ -153,6 +198,10 @@ object BookLookup {
                 isbn = all.firstOrNull { it.length == 13 } ?: all.firstOrNull().orEmpty(),
                 cover = if (coverId > 0) "https://covers.openlibrary.org/b/id/$coverId-M.jpg" else "",
                 source = "Open Library",
+                language = d.optJSONArray("language")?.let { l ->
+                    val codes = (0 until l.length()).map { l.optString(it) }
+                    if ("por" in codes) "pt" else codes.firstOrNull()?.take(2).orEmpty()
+                }.orEmpty(),
             )
         }
     }
@@ -178,28 +227,33 @@ object BookLookup {
 
     /**
      * Busca (bloqueia: chame fora da thread principal). ISBN válido: BrasilAPI (livros brasileiros),
-     * depois Google Books e Open Library. Código de barras que não é ISBN: procura o número como texto.
+     * depois Google Books e Open Library. Título ou autor: limpa "livro 1" e afins, busca no Google Books
+     * em português e em todos os idiomas, cai no Open Library se não achar e ordena pelo mais parecido.
      * Lança exceção só se todas as fontes falharem; lista vazia = nada encontrado.
      */
     fun search(query: String, fetch: (String) -> String = ::get): List<Found> {
         if (query.isBlank()) return emptyList()
-        val code = codeOf(query)
-        val q = if (code == Code.Text) query else digitsOf(query)
-        var failures = 0
+        var tries = 0
+        var errors = 0
         var first: Exception? = null
-        fun attempt(block: () -> List<Found>): List<Found> = try { block() } catch (e: Exception) {
-            failures++; if (first == null) first = e; emptyList()
+        fun attempt(block: () -> List<Found>): List<Found> {
+            tries++
+            return try { block() } catch (e: Exception) { errors++; if (first == null) first = e; emptyList() }
         }
-        val sources = buildList<() -> List<Found>> {
-            isbnOf(query)?.let { isbn -> add { parseBrasilApi(fetch(brasilApiUrl(isbn))) } }
-            add { parseGoogle(fetch(googleUrl(q))) }
-            add { parseOpenLibrary(fetch(openLibraryUrl(q))) }
+        val isbn = isbnOf(query)
+        val result: List<Found> = if (isbn != null) {
+            listOf<() -> List<Found>>(
+                { parseBrasilApi(fetch(brasilApiUrl(isbn))) },
+                { parseGoogle(fetch(googleUrl(isbn))) },
+                { parseOpenLibrary(fetch(openLibraryUrl(isbn))) },
+            ).asSequence().map { attempt(it) }.firstOrNull { it.isNotEmpty() } ?: emptyList()
+        } else {
+            val q = if (codeOf(query) == Code.Text) cleanQuery(query) else digitsOf(query)
+            val google = attempt { parseGoogle(fetch(googleUrl(q, "pt"))) } + attempt { parseGoogle(fetch(googleUrl(q))) }
+            val found = google.ifEmpty { attempt { parseOpenLibrary(fetch(openLibraryUrl(q))) } }
+            rank(q, found)
         }
-        for (s in sources) {
-            val r = attempt(s)
-            if (r.isNotEmpty()) return r
-        }
-        if (failures == sources.size) throw first!!
-        return emptyList()
+        if (result.isEmpty()) first?.let { e -> if (errors == tries) throw e }
+        return result
     }
 }
