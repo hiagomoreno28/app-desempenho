@@ -419,10 +419,10 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
             try {
                 val r = withContext(Dispatchers.IO) { BookLookup.search(query) }
                 results = r
-                if (r.isEmpty()) error = "Nada encontrado. Tente outro termo ou o ISBN (atrás do livro)."
+                if (r.isEmpty()) error = BookLookup.emptyMessage(query)
             } catch (e: Exception) {
                 results = null
-                error = "Não deu para buscar. Confira a internet e tente de novo."
+                error = "Não deu para buscar agora: sem internet ou as bases de livros não responderam. Tente de novo ou preencha os dados abaixo."
             } finally {
                 loading = false
             }
@@ -440,7 +440,7 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { go() }),
     )
-    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary) }
+    error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
     results?.takeIf { it.isNotEmpty() }?.let { list ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             list.forEach { f ->

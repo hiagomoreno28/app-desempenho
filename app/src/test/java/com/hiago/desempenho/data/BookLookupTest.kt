@@ -72,4 +72,46 @@ class BookLookupTest {
         assertThrows(IllegalStateException::class.java) { BookLookup.search("x") { error("sem internet") } }
         assertEquals(emptyList<BookLookup.Found>(), BookLookup.search("  ") { error("não deveria buscar") })
     }
+
+    @Test fun separaIsbnDeCodigoDeProduto() {
+        assertEquals("9788543105758", BookLookup.isbnOf("ISBN 978-85-431-0575-8"))
+        assertNull(BookLookup.isbnOf("9788543105759"))
+        assertEquals(BookLookup.Code.Product, BookLookup.codeOf("4870000180042"))
+        assertTrue(BookLookup.ean13Ok("4870000180042"))
+        assertEquals(BookLookup.Code.BadIsbn, BookLookup.codeOf("978-85-431-0575-9"))
+        assertEquals(BookLookup.Code.Isbn, BookLookup.codeOf("9788543105758"))
+        assertEquals(BookLookup.Code.Text, BookLookup.codeOf("1984"))
+        assertEquals(BookLookup.Code.Text, BookLookup.codeOf("Meditações"))
+        assertTrue(BookLookup.emptyMessage("4870000180042").contains("não o ISBN"))
+        assertTrue(BookLookup.emptyMessage("978-85-431-0575-9").contains("número trocado"))
+    }
+
+    @Test fun isbnBrasileiroVaiPrimeiroNaBrasilApi() {
+        val brasil = """{"isbn":"9788543105758","title":"Meditações","authors":["Marco Aurélio"],"page_count":256,
+            "cover_url":"http://exemplo/capa.jpg","provider":"cbl"}"""
+        val calls = mutableListOf<String>()
+        val r = BookLookup.search("978-85-431-0575-8") { url -> calls += url; if (url.contains("brasilapi")) brasil else error("não") }
+        assertEquals("Meditações", r.single().title)
+        assertEquals("https://exemplo/capa.jpg", r.single().cover)
+        assertEquals(256, r.single().pages)
+        assertEquals(1, calls.size)
+        // BrasilAPI sem o livro ({} do 404) e Google fora do ar: cai no Open Library
+        val r2 = BookLookup.search("9788543105758") { url ->
+            when {
+                url.contains("brasilapi") -> "{}"
+                url.contains("googleapis") -> error("429")
+                else -> openLibrary
+            }
+        }
+        assertEquals("Meditations", r2.single().title)
+    }
+
+    @Test fun codigoDeProdutoBuscaComoNumeroERespondeVazio() {
+        val calls = mutableListOf<String>()
+        val r = BookLookup.search("4870000180042") { url -> calls += url; if (url.contains("googleapis")) "{\"totalItems\":0}" else "{\"docs\":[]}" }
+        assertTrue(r.isEmpty())
+        assertEquals(2, calls.size)
+        assertTrue(calls[0].contains("q=4870000180042"))
+        assertTrue(calls[1].contains("q=4870000180042"))
+    }
 }
