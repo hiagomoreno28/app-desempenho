@@ -168,7 +168,11 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
                     area = area, onArea = { area = it; item = vm.focusItemFor(it) }, task = task,
                     onTask = { id -> task = id; state.task(id)?.areaId?.let { area = it; item = vm.focusItemFor(it) } },
                     item = item,
-                    onItem = { id -> item = id; area?.let { prefs.setFocusItemChoice(it, id) } },
+                    onItem = { id ->
+                        item = id
+                        if (area == null) area = state.items.firstOrNull { it.id == id }?.areaId
+                        area?.let { prefs.setFocusItemChoice(it, id) }
+                    },
                     onStart = { finished = null; vm.startFocus(minutes, area, task, itemId = item) },
                 )
             }
@@ -206,8 +210,8 @@ private fun Setup(
             AreaChips(state.areas, area, onArea)
         }
         val countable = Prod.focusItems(state.items, area)
+        Text("Contar no dia em", style = MaterialTheme.typography.labelLarge)
         if (countable.isNotEmpty()) {
-            Text("Contar no dia em", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 countable.forEach { i ->
                     FilterChip(selected = item == i.id, onClick = { onItem(i.id) }, label = { Text("${i.icon} ${i.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
@@ -215,6 +219,12 @@ private fun Setup(
                 FilterChip(selected = item == null, onClick = { onItem(null) }, label = { Text("Não contar") })
             }
         }
+        Text(
+            if (countable.isEmpty()) "Nenhum hábito desta área recebe o foco. Para aparecer aqui, o hábito precisa ser de Sim/Não ou medir tempo (unidade min ou h)."
+            else "Hábitos de tempo (min ou h) somam os minutos; os de Sim/Não ficam marcados como feitos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesempenhoTheme.colors.textSecondary,
+        )
         val open = state.tasks.filter { !it.done }.sortedWith(Prod.order).take(12)
         if (open.isNotEmpty()) {
             Text("Tarefa (opcional)", style = MaterialTheme.typography.labelLarge)

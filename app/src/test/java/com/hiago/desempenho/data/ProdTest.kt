@@ -83,12 +83,24 @@ class ProdTest {
             item(5, 3, "h", archived = true), item(6, 3, "h", ItemType.Rating), item(7, 3, "h", ItemType.Number, Aggregation.Last),
         )
         assertEquals(listOf(1L, 3L), Prod.focusItems(items, 3).map { it.id })
-        assertTrue(Prod.focusItems(items, null).isEmpty())
+        // sem área: todos os que contam tempo, de todas as áreas
+        assertEquals(listOf(4L, 1L, 3L), Prod.focusItems(items, null).map { it.id })
+        assertEquals(null, Prod.focusItem(items, null, null))
         assertEquals(1L, Prod.focusItem(items, 3, null)) // primeiro em min/h
         assertEquals(3L, Prod.focusItem(items, 3, 3)) // o escolhido
         assertEquals(null, Prod.focusItem(items, 3, 0)) // "não contar"
         assertEquals(1L, Prod.focusItem(items, 3, 4)) // escolhido de outra área: volta ao primeiro
         assertEquals(null, Prod.focusItem(items, 1, null))
+    }
+
+    @Test fun habitoSimNaoEntraNoFoco() {
+        val items = listOf(item(1, 3, "h"), item(2, 3, "", ItemType.YesNo), item(3, 2, "", ItemType.YesNo))
+        assertEquals(listOf(1L, 2L), Prod.focusItems(items, 3).map { it.id }) // tempo primeiro
+        assertEquals(listOf(1L, 3L, 2L), Prod.focusItems(items, null).map { it.id })
+        assertEquals(1L, Prod.focusItem(items, 3, null)) // padrão continua sendo o de tempo
+        assertEquals(2L, Prod.focusItem(items, 3, 2)) // mas dá para escolher o Sim/Não
+        assertEquals(null, Prod.focusItem(listOf(item(2, 3, "", ItemType.YesNo)), 3, null)) // só Sim/Não: não escolhe sozinho
+        assertEquals(1.0, Prod.addFocus(item(2, 3, "", ItemType.YesNo), null, 25)!!, 0.0)
     }
 
     @Test fun somaOFocoNoDia() {
