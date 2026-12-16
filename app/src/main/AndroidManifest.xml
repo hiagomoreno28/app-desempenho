@@ -14,6 +14,10 @@
     <!-- Só para buscar dados e capa de livros quando a pessoa toca em Buscar (Leitura). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Câmera: escanear a lombada do livro (Leitura) e fotos de progresso (Corpo). O texto é lido no celular. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- Lembretes de água, sono e fim do jejum (Corpo); reagendados ao ligar o celular. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

@@ -3,9 +3,11 @@
 package com.hiago.desempenho.ui.body
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -381,6 +383,10 @@ private fun PhotosCard(
         if (ok) cameraUri?.let(onAdd)
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onAdd) }
+    // O app declara CAMERA (para escanear lombadas em Leitura); com isso o Android exige a permissão
+    // concedida também para abrir o app de câmera do sistema.
+    fun openCamera() = BodyPhotos.cameraUri(context).also { cameraUri = it; camera.launch(it) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) openCamera() }
     AppCard {
         SectionHeader("Fotos de progresso") {
             if (photos.size >= 2) {
@@ -395,7 +401,10 @@ private fun PhotosCard(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
-                onClick = { BodyPhotos.cameraUri(context).also { cameraUri = it; camera.launch(it) } },
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
+                    else cameraPermission.launch(Manifest.permission.CAMERA)
+                },
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.CameraAlt, contentDescription = null)

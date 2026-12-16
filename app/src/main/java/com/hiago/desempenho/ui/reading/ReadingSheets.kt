@@ -46,6 +46,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.remember
@@ -410,6 +418,12 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    var scanning by remember { mutableStateOf(false) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scanning = true
+        else error = "Sem permissão da câmera não dá para escanear. Libere em Ajustes do Android › Apps › Desempenho, ou busque pelo título."
+    }
     fun go() {
         if (query.isBlank() || loading) return
         keyboard?.hide()
@@ -440,6 +454,30 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { go() }),
     )
+    OutlinedButton(
+        onClick = {
+            keyboard?.hide()
+            error = null
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
+            else cameraPermission.launch(Manifest.permission.CAMERA)
+        },
+        enabled = !loading,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Icon(Icons.Rounded.DocumentScanner, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text("Escanear a lombada")
+    }
+    if (scanning) {
+        SpineScanner(
+            onResult = { q ->
+                scanning = false
+                query = q
+                go()
+            },
+            onDismiss = { scanning = false },
+        )
+    }
     error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
     results?.takeIf { it.isNotEmpty() }?.let { list ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
