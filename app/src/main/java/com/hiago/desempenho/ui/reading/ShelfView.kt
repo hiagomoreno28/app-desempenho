@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -102,7 +103,9 @@ private fun BookSpineTall(b: Book, width: Int, onClick: () -> Unit) {
                 fontSize = if (width >= 30) 11.sp else 9.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                // livro grosso: o título pode quebrar em duas linhas em vez de cortar
+                maxLines = if (width >= 40) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (b.author.isNotBlank() && width >= 30) {
