@@ -85,8 +85,6 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
-    // ProcessCameraProvider.getInstance devolve um ListenableFuture: a classe precisa estar na compilação
-    implementation("com.google.guava:listenablefuture:1.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
     val room = "2.6.1"

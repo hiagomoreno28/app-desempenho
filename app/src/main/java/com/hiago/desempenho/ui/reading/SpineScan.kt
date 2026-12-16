@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,21 +99,29 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
         }
-        DisposableEffect(lifecycleOwner) {
-            val future = ProcessCameraProvider.getInstance(context)
-            var provider: ProcessCameraProvider? = null
-            future.addListener({
+        // awaitInstance (suspensa) em vez de getInstance: assim o código não depende do ListenableFuture do Guava
+        var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+        LaunchedEffect(Unit) {
+            try {
+                provider = ProcessCameraProvider.awaitInstance(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Não deu para abrir a câmera. Feche e tente de novo."
+            }
+        }
+        DisposableEffect(provider, lifecycleOwner) {
+            val p = provider
+            if (p != null) {
                 try {
-                    val p = future.get()
-                    provider = p
                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                     p.unbindAll()
                     p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
                 } catch (e: Exception) {
                     message = "Não deu para abrir a câmera. Feche e tente de novo."
                 }
-            }, ContextCompat.getMainExecutor(context))
-            onDispose { provider?.unbindAll() }
+            }
+            onDispose { p?.unbindAll() }
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
