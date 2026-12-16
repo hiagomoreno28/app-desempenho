@@ -258,11 +258,10 @@ internal fun FocusSummary(state: AppState) {
 
 internal fun hm(min: Int): String = if (min < 60) "$min min" else "${min / 60}h" + if (min % 60 > 0) "%02d".format(min % 60) else ""
 
-/** Cartão em Hoje: tarefas do dia (atrasadas primeiro), prioridades da semana e pomodoro. */
+/** Cartão em Hoje: tarefas do dia (atrasadas primeiro) e prioridades da semana. */
 @Composable
-fun TasksTodayCard(state: AppState, prefs: Prefs, onToggle: (com.hiago.desempenho.data.Task) -> Unit, onOpen: () -> Unit, onFocus: () -> Unit) {
+fun TasksTodayCard(state: AppState, onToggle: (com.hiago.desempenho.data.Task) -> Unit, onOpen: () -> Unit) {
     val colors = DesempenhoTheme.colors
-    val timer by prefs.focusTimer.collectAsStateWithLifecycle()
     val due = Prod.dueToday(state.tasks, state.today)
     val plan = state.weekPlan(Stoic.weekStart(state.today))
     AppCard(Modifier.clickable(onClick = onOpen), padding = 14) {
@@ -280,14 +279,39 @@ fun TasksTodayCard(state: AppState, prefs: Prefs, onToggle: (com.hiago.desempenh
                     Text("Prioridade: $it", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            val t = timer
-            if (t != null) {
-                TextButton(onClick = onFocus) { Text((if (t.isBreak) "☕ " else "🍅 ") + clock(rememberLeft(t))) }
-            } else {
-                TextButton(onClick = onFocus) { Text("🍅 Foco") }
-            }
+            TextButton(onClick = onOpen) { Text("Ver") }
         }
         due.take(3).forEach { task -> TaskRow(task, state, state.today, onToggle, { onOpen() }, null) }
         if (due.size > 3) Text("+ ${due.size - 3} na lista", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+    }
+}
+
+/** Cartão em Hoje: foco (pomodoro), separado das tarefas. Mostra o tempo que falta quando está rodando. */
+@Composable
+fun FocusTodayCard(prefs: Prefs, onFocus: () -> Unit) {
+    val colors = DesempenhoTheme.colors
+    val timer by prefs.focusTimer.collectAsStateWithLifecycle()
+    AppCard(Modifier.clickable(onClick = onFocus), padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🍅", fontSize = 22.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                val t = timer
+                Text(
+                    when {
+                        t == null -> "Foco"
+                        t.isBreak -> "Pausa em andamento"
+                        else -> "Foco em andamento"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    if (t == null) "Pomodoro de ${prefs.focusMinutes} min" else "Faltam ${clock(rememberLeft(t))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+            TextButton(onClick = onFocus) { Text(if (timer == null) "Começar" else "Abrir") }
+        }
     }
 }

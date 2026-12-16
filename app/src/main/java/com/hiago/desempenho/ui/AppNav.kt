@@ -83,6 +83,7 @@ import com.hiago.desempenho.ui.prod.FocusSummary
 import com.hiago.desempenho.ui.prod.PomodoroScreen
 import com.hiago.desempenho.ui.prod.TasksScreen
 import com.hiago.desempenho.ui.prod.TasksTodayCard
+import com.hiago.desempenho.ui.prod.FocusTodayCard
 import com.hiago.desempenho.ui.prod.WeekPlanCard
 import com.hiago.desempenho.ui.study.DeckScreen
 import com.hiago.desempenho.ui.study.ReviewScreen
@@ -429,12 +430,11 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 tasksCard = {
                     TasksTodayCard(
                         state = state,
-                        prefs = prefs,
                         onToggle = { vm.toggleTask(it) },
                         onOpen = { push(Route.TASKS) },
-                        onFocus = { push(Route.POMODORO) },
                     )
                 },
+                focusCard = { FocusTodayCard(prefs = prefs, onFocus = { push(Route.POMODORO) }) },
                 studyCard = if (Study.due(state.cards, state.today).isEmpty()) null else {
                     {
                         StudyTodayCard(
