@@ -79,6 +79,14 @@ dependencies {
     // Health Connect: leitura de passos, sono e peso (opcional, em Corpo). Pede compileSdk 36 e AGP 8.9.1.
     implementation("androidx.health.connect:connect-client:1.1.0")
 
+    // Escanear a lombada do livro: prévia da câmera (CameraX) e leitura do texto no próprio celular
+    // (ML Kit com o modelo embutido, funciona sem internet).
+    val camerax = "1.4.2"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")
     implementation("androidx.room:room-ktx:$room")
