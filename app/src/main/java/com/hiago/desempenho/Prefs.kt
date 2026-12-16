@@ -27,6 +27,15 @@ class Prefs(context: Context) {
         _groupByArea.value = v
     }
 
+    /** Leitura › Estante mostra as lombadas numa estante (false = lista com capa). */
+    private val _shelfSpines = MutableStateFlow(sp.getBoolean("estante_lombadas", true))
+    val shelfSpines: StateFlow<Boolean> = _shelfSpines.asStateFlow()
+
+    fun setShelfSpines(v: Boolean) {
+        sp.edit().putBoolean("estante_lombadas", v).apply()
+        _shelfSpines.value = v
+    }
+
     /** Hoje mostra só o que falta (esconde frase, feitos, o que não é para hoje e gastos). */
     private val _onlyMissing = MutableStateFlow(sp.getBoolean("so_o_que_falta", false))
     val onlyMissing: StateFlow<Boolean> = _onlyMissing.asStateFlow()

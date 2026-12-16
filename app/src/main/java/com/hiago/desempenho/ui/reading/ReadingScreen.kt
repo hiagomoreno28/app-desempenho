@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -118,7 +120,7 @@ fun ReadingContent(
                 onNewBook = newBook,
                 onSession = { editSession = it },
             )
-            ReadingTab.Estante -> Shelf(state, onOpenBook, newBook)
+            ReadingTab.Estante -> Shelf(state, prefs, onOpenBook, newBook)
             ReadingTab.Notas -> NotesList(
                 state = state,
                 onNew = { editNote = BookNote(bookId = state.books.firstOrNull { it.status == BookStatus.Reading }?.id, day = state.today, text = "") },
@@ -377,13 +379,24 @@ private fun SessionRow(s: ReadingSession, book: Book?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Shelf(state: AppState, onOpenBook: (Long) -> Unit, onNew: () -> Unit) {
+private fun Shelf(state: AppState, prefs: Prefs, onOpenBook: (Long) -> Unit, onNew: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf(BookStatus.Reading) }
+    val spines by prefs.shelfSpines.collectAsStateWithLifecycle()
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BookStatus.entries.forEach { s ->
             val n = state.books.count { it.status == s }
             FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text(if (n > 0) "${s.label} · $n" else s.label) })
         }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = spines, onClick = { prefs.setShelfSpines(true) }, label = { Text("Estante") },
+            leadingIcon = { Icon(Icons.Rounded.ViewWeek, null, Modifier.size(18.dp)) },
+        )
+        FilterChip(
+            selected = !spines, onClick = { prefs.setShelfSpines(false) }, label = { Text("Lista") },
+            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ViewList, null, Modifier.size(18.dp)) },
+        )
     }
     Button(onClick = onNew, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Icon(Icons.Rounded.Add, null)
@@ -405,7 +418,8 @@ private fun Shelf(state: AppState, onOpenBook: (Long) -> Unit, onNew: () -> Unit
             },
         )
     } else {
-        list.forEach { b -> BookRow(b, state, onClick = { onOpenBook(b.id) }) }
+        if (spines) SpineShelf(list, onOpen = onOpenBook)
+        else list.forEach { b -> BookRow(b, state, onClick = { onOpenBook(b.id) }) }
     }
 }
 
