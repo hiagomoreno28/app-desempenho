@@ -168,7 +168,11 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
                     area = area, onArea = { area = it; item = vm.focusItemFor(it) }, task = task,
                     onTask = { id -> task = id; state.task(id)?.areaId?.let { area = it; item = vm.focusItemFor(it) } },
                     item = item,
-                    onItem = { id -> item = id; area?.let { prefs.setFocusItemChoice(it, id) } },
+                    onItem = { id ->
+                        item = id
+                        if (area == null) area = state.items.firstOrNull { it.id == id }?.areaId
+                        area?.let { prefs.setFocusItemChoice(it, id) }
+                    },
                     onStart = { finished = null; vm.startFocus(minutes, area, task, itemId = item) },
                 )
             }
@@ -206,8 +210,8 @@ private fun Setup(
             AreaChips(state.areas, area, onArea)
         }
         val countable = Prod.focusItems(state.items, area)
+        Text("Contar no dia em", style = MaterialTheme.typography.labelLarge)
         if (countable.isNotEmpty()) {
-            Text("Contar no dia em", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 countable.forEach { i ->
                     FilterChip(selected = item == i.id, onClick = { onItem(i.id) }, label = { Text("${i.icon} ${i.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
@@ -215,6 +219,12 @@ private fun Setup(
                 FilterChip(selected = item == null, onClick = { onItem(null) }, label = { Text("Não contar") })
             }
         }
+        Text(
+            if (countable.isEmpty()) "Nenhum hábito desta área recebe o foco. Para aparecer aqui, o hábito precisa ser de Sim/Não ou medir tempo (unidade min ou h)."
+            else "Hábitos de tempo (min ou h) somam os minutos; os de Sim/Não ficam marcados como feitos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = DesempenhoTheme.colors.textSecondary,
+        )
         val open = state.tasks.filter { !it.done }.sortedWith(Prod.order).take(12)
         if (open.isNotEmpty()) {
             Text("Tarefa (opcional)", style = MaterialTheme.typography.labelLarge)
@@ -258,11 +268,10 @@ internal fun FocusSummary(state: AppState) {
 
 internal fun hm(min: Int): String = if (min < 60) "$min min" else "${min / 60}h" + if (min % 60 > 0) "%02d".format(min % 60) else ""
 
-/** Cartão em Hoje: tarefas do dia (atrasadas primeiro), prioridades da semana e pomodoro. */
+/** Cartão em Hoje: tarefas do dia (atrasadas primeiro) e prioridades da semana. */
 @Composable
-fun TasksTodayCard(state: AppState, prefs: Prefs, onToggle: (com.hiago.desempenho.data.Task) -> Unit, onOpen: () -> Unit, onFocus: () -> Unit) {
+fun TasksTodayCard(state: AppState, onToggle: (com.hiago.desempenho.data.Task) -> Unit, onOpen: () -> Unit) {
     val colors = DesempenhoTheme.colors
-    val timer by prefs.focusTimer.collectAsStateWithLifecycle()
     val due = Prod.dueToday(state.tasks, state.today)
     val plan = state.weekPlan(Stoic.weekStart(state.today))
     AppCard(Modifier.clickable(onClick = onOpen), padding = 14) {
@@ -280,14 +289,39 @@ fun TasksTodayCard(state: AppState, prefs: Prefs, onToggle: (com.hiago.desempenh
                     Text("Prioridade: $it", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            val t = timer
-            if (t != null) {
-                TextButton(onClick = onFocus) { Text((if (t.isBreak) "☕ " else "🍅 ") + clock(rememberLeft(t))) }
-            } else {
-                TextButton(onClick = onFocus) { Text("🍅 Foco") }
-            }
+            TextButton(onClick = onOpen) { Text("Ver") }
         }
         due.take(3).forEach { task -> TaskRow(task, state, state.today, onToggle, { onOpen() }, null) }
         if (due.size > 3) Text("+ ${due.size - 3} na lista", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+    }
+}
+
+/** Cartão em Hoje: foco (pomodoro), separado das tarefas. Mostra o tempo que falta quando está rodando. */
+@Composable
+fun FocusTodayCard(prefs: Prefs, onFocus: () -> Unit) {
+    val colors = DesempenhoTheme.colors
+    val timer by prefs.focusTimer.collectAsStateWithLifecycle()
+    AppCard(Modifier.clickable(onClick = onFocus), padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🍅", fontSize = 22.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                val t = timer
+                Text(
+                    when {
+                        t == null -> "Foco"
+                        t.isBreak -> "Pausa em andamento"
+                        else -> "Foco em andamento"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    if (t == null) "Pomodoro de ${prefs.focusMinutes} min" else "Faltam ${clock(rememberLeft(t))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+            TextButton(onClick = onFocus) { Text(if (timer == null) "Começar" else "Abrir") }
+        }
     }
 }

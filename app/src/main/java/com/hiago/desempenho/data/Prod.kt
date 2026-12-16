@@ -40,26 +40,34 @@ object Prod {
         else -> null
     }
 
-    /** Itens da área que somam tempo (contador ou número em min/h): onde o pomodoro pode contar. */
-    fun focusItems(items: List<Item>, areaId: Long?): List<Item> =
-        if (areaId == null) emptyList()
-        else items.filter {
-            it.areaId == areaId && !it.archived && minutesFactor(it.unit) != null &&
-                (it.type == ItemType.Counter || it.type == ItemType.Number) && it.aggregation == Aggregation.Sum
-        }.sortedBy { it.position }
+    /** O item soma tempo (contador ou número em min/h, somando no dia). */
+    fun countsTime(it: Item): Boolean =
+        minutesFactor(it.unit) != null && (it.type == ItemType.Counter || it.type == ItemType.Number) && it.aggregation == Aggregation.Sum
 
-    /** Item escolhido para a área: o salvo ([saved] 0 = não contar), senão o primeiro que soma tempo. */
+    /**
+     * Onde o pomodoro pode contar: itens que somam tempo e hábitos de Sim/Não (o foco marca como feito).
+     * Com área escolhida, só os da área; sem área, os de todas as áreas.
+     */
+    fun focusItems(items: List<Item>, areaId: Long?): List<Item> =
+        items.filter {
+            !it.archived && (areaId == null || it.areaId == areaId) && (countsTime(it) || it.type == ItemType.YesNo)
+        }.sortedWith(compareBy<Item>({ !countsTime(it) }, { it.areaId ?: Long.MAX_VALUE }, { it.position }))
+
+    /** Item escolhido para a área: o salvo ([saved] 0 = não contar), senão o primeiro que soma tempo. Sem área, nenhum. */
     fun focusItem(items: List<Item>, areaId: Long?, saved: Long?): Long? {
+        if (areaId == null) return null
         val options = focusItems(items, areaId)
         return when {
             saved == 0L -> null
             saved != null && options.any { it.id == saved } -> saved
-            else -> options.firstOrNull()?.id
+            else -> options.firstOrNull { countsTime(it) }?.id
         }
     }
 
-    /** Valor do dia depois de somar [minutes] de foco ao [current], na unidade do item (2 casas). */
+    /** Valor do dia depois do foco: soma [minutes] na unidade do item (2 casas); Sim/Não fica feito. */
     fun addFocus(item: Item, current: Double?, minutes: Int): Double? {
+        if (item.type == ItemType.YesNo) return 1.0
+        if (!countsTime(item)) return null
         val f = minutesFactor(item.unit) ?: return null
         return Math.round(((current ?: 0.0) + minutes * f) * 100) / 100.0
     }

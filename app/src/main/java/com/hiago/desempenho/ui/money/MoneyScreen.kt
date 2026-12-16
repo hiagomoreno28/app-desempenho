@@ -126,16 +126,26 @@ fun MoneyScreen(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Dinheiro", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { monthCode = Money.code(month.minusMonths(1)) }) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Mês anterior")
+            // Título e ícones numa linha, mês na de baixo: tudo junto não cabia e o título quebrava letra a letra.
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Dinheiro",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    com.hiago.desempenho.ui.components.SettingsButton(onSettings)
                 }
-                Text(monthTitle(month), style = MaterialTheme.typography.labelLarge)
-                IconButton(onClick = { monthCode = Money.code(month.plusMonths(1)) }, enabled = month < todayMonth) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Próximo mês")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    IconButton(onClick = { monthCode = Money.code(month.minusMonths(1)) }) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Mês anterior")
+                    }
+                    Text(monthTitle(month), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    IconButton(onClick = { monthCode = Money.code(month.plusMonths(1)) }, enabled = month < todayMonth) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Próximo mês")
+                    }
                 }
-                com.hiago.desempenho.ui.components.SettingsButton(onSettings)
             }
 
             if (pending.isNotEmpty()) {

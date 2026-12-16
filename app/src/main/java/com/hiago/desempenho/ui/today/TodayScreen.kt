@@ -99,7 +99,6 @@ import com.hiago.desempenho.ui.components.longDate
 import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.stoic.QuoteCard
 import com.hiago.desempenho.ui.stoic.ReviewSheet
-import com.hiago.desempenho.ui.stoic.ReviewsCard
 import com.hiago.desempenho.data.ReviewKind
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.components.rememberHaptics
@@ -140,8 +139,10 @@ fun TodayScreen(
     bodyCard: (@Composable () -> Unit)? = null,
     /** Humor do dia e gratidão rápida; null = não mostra. */
     mindCard: (@Composable () -> Unit)? = null,
-    /** Tarefas do dia e pomodoro; null = não mostra. */
+    /** Tarefas do dia; null = não mostra. */
     tasksCard: (@Composable () -> Unit)? = null,
+    /** Foco (pomodoro); null = não mostra. */
+    focusCard: (@Composable () -> Unit)? = null,
     /** Flashcards para revisar; null = não mostra. */
     studyCard: (@Composable () -> Unit)? = null,
     /** Primeiros passos e dicas de quem acabou de começar; null = não mostra. */
@@ -240,8 +241,9 @@ fun TodayScreen(
         minute = minute,
         wake = routine.first,
         sleep = routine.second,
-        morningDone = state.review(state.today, ReviewKind.Morning)?.isEmpty == false,
-        eveningDone = state.review(state.today, ReviewKind.Evening)?.isEmpty == false,
+        // revisões fora de Hoje: a próxima ação não sugere mais a manhã nem a noite
+        morningDone = true,
+        eveningDone = true,
         pending = scheduled.filter { !handled(it) }.map { NextAction.Pending(it, state.entry(it.id, day)?.takeIf { e -> !e.skipped }?.value) },
         tasks = state.tasks,
         today = state.today,
@@ -305,15 +307,9 @@ fun TodayScreen(
                     QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
                 }
             }
-            if (!hideExtras) item(key = "revisoes") {
-                ReviewsCard(
-                    morning = state.review(state.today, ReviewKind.Morning),
-                    evening = state.review(state.today, ReviewKind.Evening),
-                    hour = LocalTime.now().hour,
-                    onOpen = { sheet = Sheet.StoicReview(it) },
-                )
-            }
+            // As revisões da manhã e da noite saíram de Hoje; continuam no Diário.
             if (tasksCard != null) item(key = "tarefas") { tasksCard() }
+            if (focusCard != null) item(key = "foco") { focusCard() }
             if (mindCard != null) item(key = "mente") { mindCard() }
             if (bodyCard != null) item(key = "corpo") { bodyCard() }
             if (readingCard != null) item(key = "leitura") { readingCard() }
