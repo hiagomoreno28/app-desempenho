@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,21 +99,29 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
         }
-        DisposableEffect(lifecycleOwner) {
+        var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+        LaunchedEffect(Unit) {
             val future = ProcessCameraProvider.getInstance(context)
-            var provider: ProcessCameraProvider? = null
             future.addListener({
                 try {
-                    val p = future.get()
-                    provider = p
+                    provider = future.get()
+                } catch (e: Exception) {
+                    message = "Não deu para abrir a câmera. Feche e tente de novo."
+                }
+            }, ContextCompat.getMainExecutor(context))
+        }
+        DisposableEffect(provider, lifecycleOwner) {
+            val p = provider
+            if (p != null) {
+                try {
                     val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                     p.unbindAll()
                     p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
                 } catch (e: Exception) {
                     message = "Não deu para abrir a câmera. Feche e tente de novo."
                 }
-            }, ContextCompat.getMainExecutor(context))
-            onDispose { provider?.unbindAll() }
+            }
+            onDispose { p?.unbindAll() }
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
