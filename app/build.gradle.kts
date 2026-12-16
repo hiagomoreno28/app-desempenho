@@ -85,6 +85,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    // ProcessCameraProvider.getInstance devolve um ListenableFuture do Guava. O artefato "listenablefuture"
+    // que as bibliotecas puxam é vazio de propósito (9999.0-empty); a classe de verdade vem do Guava.
+    implementation("com.google.guava:guava:33.3.1-android")
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
     val room = "2.6.1"

@@ -99,16 +99,16 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
         }
-        // awaitInstance (suspensa) em vez de getInstance: assim o código não depende do ListenableFuture do Guava
         var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
         LaunchedEffect(Unit) {
-            try {
-                provider = ProcessCameraProvider.awaitInstance(context)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                message = "Não deu para abrir a câmera. Feche e tente de novo."
-            }
+            val future = ProcessCameraProvider.getInstance(context)
+            future.addListener({
+                try {
+                    provider = future.get()
+                } catch (e: Exception) {
+                    message = "Não deu para abrir a câmera. Feche e tente de novo."
+                }
+            }, ContextCompat.getMainExecutor(context))
         }
         DisposableEffect(provider, lifecycleOwner) {
             val p = provider
