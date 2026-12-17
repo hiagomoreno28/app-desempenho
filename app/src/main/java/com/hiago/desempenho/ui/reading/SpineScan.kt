@@ -1,5 +1,8 @@
 package com.hiago.desempenho.ui.reading
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.camera.core.CameraSelector
@@ -20,10 +23,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -57,6 +62,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -81,6 +88,17 @@ private const val FRAME_H = 0.62f
  */
 @Composable
 fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
+    // Barras do sistema medidas na janela do app: dentro do Dialog o Android às vezes informa zero,
+    // e o botão de tirar a foto ia parar em cima dos botões de navegação do celular.
+    val outerContext = LocalContext.current
+    val outerDensity = LocalDensity.current
+    val appBars = remember {
+        outerContext.findActivity()?.window?.decorView
+            ?.let { ViewCompat.getRootWindowInsets(it) }
+            ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+    }
+    val appTop = with(outerDensity) { (appBars?.top ?: 0).toDp() }
+    val appBottom = with(outerDensity) { (appBars?.bottom ?: 0).toDp() }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -124,6 +142,12 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
             onDispose { p?.unbindAll() }
         }
 
+        val dialogTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val dialogBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val topPad = maxOf(appTop, dialogTop, 24.dp)
+        // Sem informação nenhuma, reserva a altura da barra de 3 botões (48 dp).
+        val bottomPad = maxOf(appBottom, dialogBottom).let { if (it > 0.dp) it else 48.dp }
+
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val density = LocalDensity.current
             val viewW = with(density) { maxWidth.toPx() }
@@ -147,7 +171,7 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
             }
 
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp),
+                Modifier.fillMaxWidth().padding(top = topPad).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -164,7 +188,7 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
             }
 
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 28.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPad + 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -216,6 +240,15 @@ fun SpineScanner(onResult: (String) -> Unit, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var c: Context = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
 
 /** Tira a foto e devolve o bitmap já de pé (girado como aparece na tela). */

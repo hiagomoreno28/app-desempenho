@@ -137,6 +137,33 @@ class BookLookupTest {
         assertEquals(4, r.size) // repetido some
         val calls = mutableListOf<String>()
         BookLookup.search("a guerra dos tronos livro 1") { url -> calls += url; "{}" }
-        assertTrue(calls.all { it.contains("q=a+guerra+dos+tronos&") })
+        assertTrue(calls.take(3).all { it.contains("q=a+guerra+dos+tronos&") })
+    }
+
+    @Test fun googleSemCotaNaoEhChamadoDeNovo() {
+        val calls = mutableListOf<String>()
+        val r = BookLookup.search("meditations") { url ->
+            calls += url
+            if (url.contains("googleapis")) throw BookLookup.HttpError(429) else openLibrary
+        }
+        assertEquals("Meditations", r.first().title)
+        assertEquals(2, calls.size) // um Google (429) e o Open Library
+        assertTrue(calls[1].contains("openlibrary"))
+    }
+
+    @Test fun leituraDaLombadaComPalavrasAMaisTentaBuscaMenor() {
+        assertEquals(listOf("Deception Point Dan", "Deception Point Brown"), BookLookup.shorter("Deception Point Dan Brown"))
+        assertEquals(emptyList<String>(), BookLookup.shorter("Meditações Marco Aurélio"))
+        val calls = mutableListOf<String>()
+        val r = BookLookup.search("Meditations Marcus Aurelius Penguin Classics xq") { url ->
+            calls += url
+            when {
+                url.contains("googleapis") -> throw BookLookup.HttpError(429)
+                url.contains("q=Meditations+Marcus+Aurelius&") -> openLibrary
+                else -> """{"docs":[]}"""
+            }
+        }
+        assertEquals("Meditations", r.single().title)
+        assertTrue(calls.last().contains("q=Meditations+Marcus+Aurelius&"))
     }
 }

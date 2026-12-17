@@ -209,16 +209,19 @@ object BookLookup {
     private fun joinNames(arr: JSONArray?): String =
         if (arr == null) "" else (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }.take(3).joinToString(", ")
 
-    /** Baixa o texto de [url] (8 s de limite). */
+    /** Resposta HTTP de erro de uma base (429 = cota do dia esgotada, 403 = bloqueada). */
+    class HttpError(val code: Int) : IllegalStateException("HTTP $code")
+
+    /** Baixa o texto de [url]. O Open Library costuma demorar, então a leitura espera até 20 s. */
     fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
-            c.connectTimeout = 8_000
-            c.readTimeout = 8_000
+            c.connectTimeout = 10_000
+            c.readTimeout = 20_000
             c.setRequestProperty("User-Agent", "Desempenho-Android/1.0")
             c.setRequestProperty("Accept", "application/json")
             if (c.responseCode == 404) return "{}" // a base não conhece: é "nada encontrado", não falha
-            if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
+            if (c.responseCode !in 200..299) throw HttpError(c.responseCode)
             return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         } finally {
             c.disconnect()
@@ -226,9 +229,26 @@ object BookLookup {
     }
 
     /**
+     * Buscas mais curtas para quando a busca inteira não acha nada: o texto lido da lombada costuma
+     * trazer palavras a mais (editora, coleção, letras mal lidas) e o Open Library exige todas.
+     * Tenta as 3 primeiras palavras e as 3 mais longas (na ordem em que aparecem).
+     */
+    fun shorter(query: String): List<String> {
+        val words = query.split(Regex("""\s+""")).filter { it.isNotBlank() }
+        if (words.size <= 3) return emptyList()
+        val content = words.filter { norm(it) !in stop }
+        val first = content.take(3)
+        val longest = content.withIndex().sortedByDescending { it.value.length }.take(3).sortedBy { it.index }.map { it.value }
+        return listOf(first, longest).map { it.joinToString(" ") }
+            .filter { it.isNotBlank() && it != query.trim() }.distinct()
+    }
+
+    /**
      * Busca (bloqueia: chame fora da thread principal). ISBN válido: BrasilAPI (livros brasileiros),
      * depois Google Books e Open Library. Título ou autor: limpa "livro 1" e afins, busca no Google Books
      * em português e em todos os idiomas, cai no Open Library se não achar e ordena pelo mais parecido.
+     * Se o Google recusar (cota do dia esgotada, o que acontece sem chave), não insiste nele.
+     * Se nada aparecer, tenta buscas mais curtas ([shorter]).
      * Lança exceção só se todas as fontes falharem; lista vazia = nada encontrado.
      */
     fun search(query: String, fetch: (String) -> String = ::get): List<Found> {
@@ -236,21 +256,42 @@ object BookLookup {
         var tries = 0
         var errors = 0
         var first: Exception? = null
+        var googleDown = false
         fun attempt(block: () -> List<Found>): List<Found> {
             tries++
             return try { block() } catch (e: Exception) { errors++; if (first == null) first = e; emptyList() }
         }
+        fun google(q: String, lang: String? = null): List<Found> {
+            if (googleDown) return emptyList()
+            return attempt {
+                try {
+                    parseGoogle(fetch(googleUrl(q, lang)))
+                } catch (e: HttpError) {
+                    googleDown = true // 429/403: as outras chamadas ao Google dariam o mesmo erro
+                    throw e
+                }
+            }
+        }
         val isbn = isbnOf(query)
         val result: List<Found> = if (isbn != null) {
             listOf<() -> List<Found>>(
-                { parseBrasilApi(fetch(brasilApiUrl(isbn))) },
-                { parseGoogle(fetch(googleUrl(isbn))) },
-                { parseOpenLibrary(fetch(openLibraryUrl(isbn))) },
-            ).asSequence().map { attempt(it) }.firstOrNull { it.isNotEmpty() } ?: emptyList()
+                { attempt { parseBrasilApi(fetch(brasilApiUrl(isbn))) } },
+                { google(isbn) },
+                { attempt { parseOpenLibrary(fetch(openLibraryUrl(isbn))) } },
+            ).asSequence().map { it() }.firstOrNull { it.isNotEmpty() } ?: emptyList()
         } else {
             val q = if (codeOf(query) == Code.Text) cleanQuery(query) else digitsOf(query)
-            val google = attempt { parseGoogle(fetch(googleUrl(q, "pt"))) } + attempt { parseGoogle(fetch(googleUrl(q))) }
-            val found = google.ifEmpty { attempt { parseOpenLibrary(fetch(openLibraryUrl(q))) } }
+            fun find(term: String): List<Found> {
+                val g = google(term, "pt") + google(term)
+                return g.ifEmpty { attempt { parseOpenLibrary(fetch(openLibraryUrl(term))) } }
+            }
+            var found = find(q)
+            if (found.isEmpty() && codeOf(query) == Code.Text) {
+                for (alt in shorter(q)) {
+                    found = find(alt)
+                    if (found.isNotEmpty()) break
+                }
+            }
             rank(q, found)
         }
         if (result.isEmpty()) first?.let { e -> if (errors == tries) throw e }
