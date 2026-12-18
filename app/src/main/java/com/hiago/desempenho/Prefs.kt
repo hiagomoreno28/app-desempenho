@@ -387,6 +387,15 @@ class Prefs(context: Context) {
     }
 
     /** Cartão do Corpo (água, sono e jejum) aparece em Hoje. */
+    /** A dica "arraste para marcar" em Hoje já foi vista. */
+    private val _swipeHintSeen = MutableStateFlow(sp.getBoolean("dica_arrastar_ok", false))
+    val swipeHintSeen: StateFlow<Boolean> = _swipeHintSeen.asStateFlow()
+
+    fun setSwipeHintSeen() {
+        sp.edit().putBoolean("dica_arrastar_ok", true).apply()
+        _swipeHintSeen.value = true
+    }
+
     private val _bodyOnToday = MutableStateFlow(sp.getBoolean("corpo_em_hoje", true))
     val bodyOnToday: StateFlow<Boolean> = _bodyOnToday.asStateFlow()
 

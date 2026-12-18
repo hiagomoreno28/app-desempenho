@@ -367,6 +367,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val readingTimer by prefs.readingTimer.collectAsStateWithLifecycle()
     val bodyOnToday by prefs.bodyOnToday.collectAsStateWithLifecycle()
     val bodyGoals by prefs.bodyGoals.collectAsStateWithLifecycle()
+    val swipeHintSeen by prefs.swipeHintSeen.collectAsStateWithLifecycle()
     Scaffold(
         topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -420,6 +421,8 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onOnlyMissing = prefs::setOnlyMissing,
                 onMorning = { push(Route.MORNING) },
                 quoteMix = quoteMix,
+                swipeHint = !swipeHintSeen,
+                onSwipeHintSeen = prefs::setSwipeHintSeen,
                 tasksCard = {
                     TasksTodayCard(
                         state = state,
