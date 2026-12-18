@@ -165,43 +165,73 @@ private fun AllAreas(areas: List<Area>, state: AppState, period: Period, onSelec
     val prev = scores.values.mapNotNull { it.previous }
     val total = if (cur.isEmpty()) null else Math.round(cur.average()).toInt()
     val totalPrev = if (prev.isEmpty()) null else Math.round(prev.average()).toInt()
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing((total ?: 0) / 100f, size = 140.dp) {
-                Text(total?.toString() ?: "—", style = MaterialTheme.typography.displaySmall)
+    val colors = DesempenhoTheme.colors
+    AppCard(padding = 20) {
+        Text(
+            if (total == null) "Pontuação geral" else "Pontuação geral · ${period.label}",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(total?.toString() ?: "—", style = MaterialTheme.typography.displayLarge)
+            Spacer(Modifier.width(8.dp))
+            Text("de 100", style = MaterialTheme.typography.titleMedium, color = colors.textSecondary, modifier = Modifier.padding(bottom = 8.dp).weight(1f))
+            if (total != null && totalPrev != null) {
+                val d = total - totalPrev
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Text(
+                        when { d > 0 -> "+$d pontos"; d < 0 -> "$d pontos"; else -> "igual" },
+                        style = com.hiago.desempenho.ui.theme.MetaStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+                        color = if (d > 0) MaterialTheme.colorScheme.primary else if (d < 0) colors.worse else colors.textSecondary,
+                    )
+                    Text("vs período anterior", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                }
             }
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text("Pontuação geral", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (total == null) "Registre itens com meta para ver a pontuação" else "Metas cumpridas em ${period.label}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DesempenhoTheme.colors.textSecondary,
-                )
-                DeltaText(if (total != null && totalPrev != null) total - totalPrev else null)
+        }
+        if (total == null) {
+            Text("Registre itens com meta para ver a pontuação", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        } else {
+            // a parte de cada área na pontuação, na cor da área
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                areas.forEach { a ->
+                    val sc = scores.getValue(a.id).score ?: 0
+                    if (sc > 0) Box(Modifier.weight(sc.toFloat()).height(10.dp).clip(RoundedCornerShape(3.dp)).background(colors.area(a.colorIndex)))
+                }
             }
         }
     }
-    areas.forEach { a ->
-        val s = scores.getValue(a.id)
-        val color = DesempenhoTheme.colors.area(a.colorIndex)
-        val items = state.items.filter { it.areaId == a.id }
-        AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { onSelect(a) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ProgressRing((s.score ?: 0) / 100f, size = 56.dp, color = color) {
-                    Text(s.score?.toString() ?: "—", style = MaterialTheme.typography.titleMedium)
-                }
+    AppCard(padding = 0) {
+        areas.forEachIndexed { i, a ->
+            val s = scores.getValue(a.id)
+            val items = state.items.filter { it.areaId == a.id }
+            if (i > 0) androidx.compose.material3.HorizontalDivider(color = colors.hairline)
+            Row(
+                Modifier.fillMaxWidth().clickable { onSelect(a) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.area(a.colorIndex)))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(a.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        if (items.isEmpty()) "sem itens" else if (items.size == 1) "1 item" else "${items.size} itens",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DesempenhoTheme.colors.textSecondary,
-                    )
-                    DeltaText(s.delta)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(s.score?.toString() ?: "—", style = com.hiago.desempenho.ui.theme.ValueStyle)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.track)) {
+                        Box(Modifier.fillMaxWidth((s.score ?: 0) / 100f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.textMuted))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        Text(
+                            if (items.isEmpty()) "sem itens" else if (items.size == 1) "1 item" else "${items.size} itens",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DeltaText(s.delta)
+                    }
                 }
-                Sparkline(areaSpark(items, state), color)
             }
         }
     }

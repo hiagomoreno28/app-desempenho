@@ -169,7 +169,7 @@ fun OnboardingScreen(onFinish: (Start, StartPlan?) -> Unit) {
 private fun ColumnScope.Welcome() {
     Spacer(Modifier.height(16.dp))
     Logo(Modifier.size(88.dp))
-    Text("Sua vida inteira, num app só", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    Text("Sua vida inteira, num app só", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium)
     Text(
         "Hábitos, corpo, mente, estudo e dinheiro. Você registra em segundos e o app mostra o que está funcionando.",
         style = MaterialTheme.typography.bodyLarge,
@@ -183,7 +183,7 @@ private fun ColumnScope.Welcome() {
 
 @Composable
 private fun ColumnScope.Choose(current: Start, onSelect: (Start) -> Unit) {
-    Text("Como quer começar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    Text("Como quer começar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
     Start.entries.forEach { s ->
         val on = s == current
         Row(
@@ -210,7 +210,7 @@ private fun ColumnScope.Choose(current: Start, onSelect: (Start) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.Areas(picked: Map<String, Set<String>>, onChange: (Map<String, Set<String>>) -> Unit) {
-    Text("Quais áreas da vida você quer acompanhar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    Text("Quais áreas da vida você quer acompanhar?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
     Text(
         "Cada área ganha 2 ou 3 hábitos sugeridos. Dá para mudar tudo depois.",
         style = MaterialTheme.typography.bodyLarge,
@@ -243,7 +243,7 @@ private fun ColumnScope.Areas(picked: Map<String, Set<String>>, onChange: (Map<S
 
 @Composable
 private fun ColumnScope.Habits(picked: Map<String, Set<String>>, onChange: (Map<String, Set<String>>) -> Unit) {
-    Text("Ajuste os hábitos sugeridos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    Text("Ajuste os hábitos sugeridos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
     Text("Comece com poucos. As metas mudam depois em Ajustes › Áreas e itens.", style = MaterialTheme.typography.bodyMedium, color = DesempenhoTheme.colors.textSecondary)
     Starter.packs.filter { it.key in picked }.forEach { p ->
         Text(p.name, style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
@@ -276,7 +276,7 @@ private fun ColumnScope.Routine(
     pending: Boolean, onPending: (Boolean) -> Unit, water: Boolean, onWater: (Boolean) -> Unit,
     summary: String?,
 ) {
-    Text("Que horas é o seu dia?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    Text("Que horas é o seu dia?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
     AppCard {
         TimeStepper("Acordo", wake, onWake)
         TimeStepper("Durmo", sleep, onSleep)

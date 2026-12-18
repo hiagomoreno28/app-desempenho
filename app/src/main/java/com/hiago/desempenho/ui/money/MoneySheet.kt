@@ -159,7 +159,7 @@ fun MoneySheet(
             Text(
                 fmtMoney(amount),
                 style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 color = if (amount > 0) MaterialTheme.colorScheme.onSurface else DesempenhoTheme.colors.textSecondary,
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },

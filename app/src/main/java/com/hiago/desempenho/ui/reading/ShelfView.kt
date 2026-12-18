@@ -102,7 +102,7 @@ private fun BookSpineTall(b: Book, width: Int, onClick: () -> Unit) {
                 color = ink,
                 fontSize = if (width >= 30) 11.sp else 9.sp,
                 lineHeight = 12.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 // livro grosso: o título pode quebrar em duas linhas em vez de cortar
                 maxLines = if (width >= 40) 2 else 1,
