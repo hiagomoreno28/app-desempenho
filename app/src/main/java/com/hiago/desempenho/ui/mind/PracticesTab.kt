@@ -59,7 +59,7 @@ fun PracticesTab(state: AppState, vm: MainViewModel) {
     val today = Practices.ofDay(state.today, state.practices)
     val doneToday = state.practices.filter { it.day == state.today }
     AppCard(padding = 14) {
-        Text("PRÁTICA DO DIA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Text("Prática do dia", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Text(today.name, style = MaterialTheme.typography.titleMedium)
         Text(today.how, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.size(8.dp))

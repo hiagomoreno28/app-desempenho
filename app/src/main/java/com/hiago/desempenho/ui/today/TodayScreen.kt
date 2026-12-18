@@ -587,8 +587,8 @@ private fun TodayRow(
                 name = item.name,
                 support = Forja.label(entry) ?: (ItemText.support(item, byDay, day, today) + ItemText.schedule(item, value, day == today)),
                 badge = when {
-                    Forja.isFromForja(entry) -> "FORJA"
-                    challenge -> "DESAFIO"
+                    Forja.isFromForja(entry) -> "Forja"
+                    challenge -> "Desafio"
                     else -> null
                 },
                 onOpen = { actions.open(item) },

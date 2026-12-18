@@ -96,7 +96,7 @@ fun SearchScreen(state: AppState, onOpen: (GlobalSearch.Target) -> Unit, onClose
             groups.forEach { (group, list) ->
                 item(key = "h-${group.name}") {
                     Text(
-                        group.label.uppercase(),
+                        group.label,
                         style = MaterialTheme.typography.labelMedium,
                         color = secondary,
                         modifier = Modifier.padding(top = 10.dp, start = 4.dp),

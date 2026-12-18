@@ -43,7 +43,7 @@ internal fun NextActionCard(actions: List<NextAction.Action>, onAct: (NextAction
     val first = actions.firstOrNull() ?: return
     val colors = DesempenhoTheme.colors
     AppCard(padding = 14) {
-        Text("PRÓXIMA AÇÃO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Text("Próxima ação", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.size(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

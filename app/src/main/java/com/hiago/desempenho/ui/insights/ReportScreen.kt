@@ -136,7 +136,7 @@ fun ReportScreen(state: AppState, onBack: () -> Unit) {
                 }
             }
             AppCard(padding = 14) {
-                Text("PRÉVIA", style = MaterialTheme.typography.labelSmall, color = DesempenhoTheme.colors.textSecondary)
+                Text("Prévia", style = MaterialTheme.typography.labelSmall, color = DesempenhoTheme.colors.textSecondary)
                 Text(Report.monthName(m), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.size(8.dp))
                 coverRows(cover).chunked(2).forEach { pair ->

@@ -168,7 +168,7 @@ private fun Content(onUndo: () -> Unit) {
     ItemRow("⚡", c.area(1), "Produtividade", "nota do dia", onOpen = {}) {
         RatingDots(rating, c.area(1), onChange = { rating = it }, label = "Produtividade")
     }
-    ItemRow("⚖️", c.area(0), "Peso", "último: 78,4 kg", onOpen = {}, badge = "FORJA") {
+    ItemRow("⚖️", c.area(0), "Peso", "último: 78,4 kg", onOpen = {}, badge = "Forja") {
         ValueChip(weight, onClick = { weight = if (weight == null) "78,2 kg" else null }, color = c.area(0), label = "Peso")
     }
 

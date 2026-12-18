@@ -246,7 +246,7 @@ private fun ColumnScope.Habits(picked: Map<String, Set<String>>, onChange: (Map<
     Text("Ajuste os hábitos sugeridos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
     Text("Comece com poucos. As metas mudam depois em Ajustes › Áreas e itens.", style = MaterialTheme.typography.bodyMedium, color = DesempenhoTheme.colors.textSecondary)
     Starter.packs.filter { it.key in picked }.forEach { p ->
-        Text("${p.icon} ${p.name}".uppercase(), style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        Text("${p.icon} ${p.name}", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
         AppCard(padding = 4) {
             p.suggestions.forEach { s ->
                 val on = s.key in picked.getValue(p.key)
@@ -282,7 +282,7 @@ private fun ColumnScope.Routine(
         TimeStepper("Durmo", sleep, onSleep)
         Text("Usado na próxima ação e para não avisar de madrugada.", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
     }
-    Text("LEMBRETES", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
+    Text("Lembretes", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
     AppCard(padding = 4) {
         SwitchLine("Rotina da manhã", "Frase, hábitos e intenção · ${Body.clock(wake + 30)}", morning, onMorning)
         SwitchLine("Itens pendentes", "Só se faltar algo · 20:00", pending, onPending)

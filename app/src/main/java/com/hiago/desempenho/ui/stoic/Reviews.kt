@@ -176,7 +176,7 @@ fun ReviewSheet(
             } else {
                 Text(
                     "“Que mal evitei hoje? Que vício combati? Em que me tornei melhor?” Sêneca, Sobre a ira III, 36",
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = com.hiago.desempenho.ui.theme.SerifFamily,
                     style = MaterialTheme.typography.bodyMedium,
                     color = DesempenhoTheme.colors.textSecondary,
                 )
