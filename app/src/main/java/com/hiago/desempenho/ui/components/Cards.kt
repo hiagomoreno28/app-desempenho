@@ -50,7 +50,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 
-/** Cartão plano (sem sombra), cantos de 16 dp, na cor de superfície. */
+/** Cartão plano (sem sombra), cantos de 16 dp, na cor de superfície, com um fio de 1 dp. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -61,10 +61,11 @@ fun AppCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, DesempenhoTheme.colors.hairline),
     ) { Column(Modifier.padding(padding.dp), content = content) }
 }
 
-/** Título de seção: 14 sp / 600 em maiúsculas ("MANHÃ · 2 DE 3"). */
+/** Título de seção: 13 sp / 500, em frase normal ("Manhã · 2 de 3"), cor secundária. */
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(
@@ -72,7 +73,7 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Compos
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text.uppercase(PtBr),
+            text,
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall,
             color = DesempenhoTheme.colors.textSecondary,
@@ -91,8 +92,13 @@ fun StatTile(
     supportColor: Color? = null,
     valueColor: Color? = null,
 ) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(14.dp)) {
+    Surface(
+        modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, DesempenhoTheme.colors.hairline),
+    ) {
+        Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
             Spacer(Modifier.height(4.dp))
             Text(

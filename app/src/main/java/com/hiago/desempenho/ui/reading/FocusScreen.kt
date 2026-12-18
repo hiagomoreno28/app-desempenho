@@ -130,7 +130,7 @@ fun FocusScreen(state: AppState, prefs: Prefs, vm: MainViewModel, onBack: () -> 
             Text(
                 book?.title ?: "Sem livro",
                 style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Serif,
+                fontFamily = com.hiago.desempenho.ui.theme.SerifFamily,
                 textAlign = TextAlign.Center,
             )
             if (book != null && book.pages > 0) {

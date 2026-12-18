@@ -465,7 +465,7 @@ internal fun NoteCard(n: BookNote, book: Book?, onClick: () -> Unit, showBook: B
                 Text(
                     n.text,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontFamily = if (n.kind == com.hiago.desempenho.data.NoteKind.Quote) FontFamily.Serif else null,
+                    fontFamily = if (n.kind == com.hiago.desempenho.data.NoteKind.Quote) com.hiago.desempenho.ui.theme.SerifFamily else null,
                 )
                 val meta = listOfNotNull(
                     if (showBook) book?.title else null,

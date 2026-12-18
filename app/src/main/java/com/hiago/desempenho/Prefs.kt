@@ -397,8 +397,8 @@ class Prefs(context: Context) {
 
     /** Cor de destaque escolhida em Ajustes › Aparência. */
     private val _accent = MutableStateFlow(
-        runCatching { com.hiago.desempenho.ui.theme.Accent.valueOf(sp.getString("destaque", null) ?: "Azul") }
-            .getOrDefault(com.hiago.desempenho.ui.theme.Accent.Azul),
+        runCatching { com.hiago.desempenho.ui.theme.Accent.valueOf(sp.getString("destaque", null) ?: "Jade") }
+            .getOrDefault(com.hiago.desempenho.ui.theme.Accent.Jade),
     )
     val accent: StateFlow<com.hiago.desempenho.ui.theme.Accent> = _accent.asStateFlow()
 

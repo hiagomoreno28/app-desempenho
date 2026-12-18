@@ -91,7 +91,7 @@ fun BookScreen(bookId: Long, state: AppState, prefs: Prefs, vm: MainViewModel, o
                     BookCover(book, height = 110)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(book.title, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                        Text(book.title, style = MaterialTheme.typography.titleLarge, fontFamily = com.hiago.desempenho.ui.theme.SerifFamily)
                         if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                         book.rating?.let { Text("★".repeat(it) + "☆".repeat(5 - it), color = colors.warn) }
                     }

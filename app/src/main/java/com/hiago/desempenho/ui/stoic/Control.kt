@@ -41,7 +41,7 @@ fun ControlList(notes: List<ControlNote>, onNew: () -> Unit, onOpen: (ControlNot
     Text(
         "“Algumas coisas dependem de nós, outras não.” Epicteto, Manual 1",
         style = MaterialTheme.typography.bodyMedium,
-        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+        fontFamily = com.hiago.desempenho.ui.theme.SerifFamily,
         color = DesempenhoTheme.colors.textSecondary,
     )
     Button(onClick = onNew, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Anotar o que está incomodando") }

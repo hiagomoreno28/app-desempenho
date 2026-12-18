@@ -83,7 +83,7 @@ fun MementoMori(birth: Long?, today: Long, onBirth: (Long?) -> Unit) {
     }
     Text(
         "“Não é que tenhamos pouco tempo, mas desperdiçamos muito.” Sêneca, Sobre a brevidade da vida 1",
-        fontFamily = FontFamily.Serif,
+        fontFamily = com.hiago.desempenho.ui.theme.SerifFamily,
         style = MaterialTheme.typography.bodyMedium,
         color = colors.textSecondary,
     )

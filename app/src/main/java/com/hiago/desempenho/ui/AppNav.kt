@@ -371,16 +371,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
         topBar = { if (state.demo) DemoBanner(onExit = vm::exitDemo) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = t == tab,
-                        onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label) },
-                    )
-                }
-            }
+            com.hiago.desempenho.ui.components.PillNavBar(
+                Tab.entries.map { t -> com.hiago.desempenho.ui.components.PillNavItem(t.label, t.icon, t == tab) { tab = t } },
+            )
         },
     ) { pad -> CompositionLocalProvider(LocalSearchAction provides { push(Route.SEARCH) }) {
         val m = Modifier.fillMaxSize().padding(pad)

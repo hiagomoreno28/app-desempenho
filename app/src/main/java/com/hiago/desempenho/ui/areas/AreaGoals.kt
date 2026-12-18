@@ -71,7 +71,7 @@ fun AreaGoalsCard(area: Area, state: AppState, vm: MainViewModel) {
         val unit = if (g.unit.isBlank()) "" else " ${g.unit}"
         AppCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable { editing = g }, padding = 14) {
             if (i == 0) {
-                Text("META COM PRAZO", style = MaterialTheme.typography.labelSmall, color = color)
+                Text("Meta com prazo", style = MaterialTheme.typography.labelSmall, color = color)
                 Spacer(Modifier.size(4.dp))
             }
             Text(g.title, style = MaterialTheme.typography.titleMedium)
