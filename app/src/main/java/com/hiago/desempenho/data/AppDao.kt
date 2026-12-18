@@ -85,6 +85,10 @@ interface AppDao {
     @Query("SELECT * FROM entries ORDER BY itemId, day")
     suspend fun allEntriesOnce(): List<Entry>
 
+    /** Registros a partir de um dia (widget: só a última semana). */
+    @Query("SELECT * FROM entries WHERE day >= :from")
+    suspend fun entriesSince(from: Long): List<Entry>
+
     @Query("SELECT * FROM day_notes ORDER BY day")
     suspend fun allDayNotesOnce(): List<DayNote>
 

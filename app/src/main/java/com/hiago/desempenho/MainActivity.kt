@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.hiago.desempenho.data.AppLock
 import com.hiago.desempenho.ui.AppNav
 import com.hiago.desempenho.ui.LockScreen
@@ -67,6 +69,8 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        // o widget do placar acompanha o que foi marcado no app
+        lifecycleScope.launch { com.hiago.desempenho.widget.PlacarWidget.refresh(applicationContext) }
         super.onStop()
         if (!isChangingConfigurations && !locked.value) leftAt = System.currentTimeMillis()
     }
