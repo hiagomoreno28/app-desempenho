@@ -363,7 +363,7 @@ fun TodayScreen(
         }
         // grupos: por período do dia (padrão) ou por área (Ajustes › Aparência)
         val groups: List<Pair<String, (Item) -> Boolean>> = if (groupByArea) {
-            state.areas.map { a -> "${a.icon} ${a.name}" to { i: Item -> i.areaId == a.id } } +
+            state.areas.map { a -> a.name to { i: Item -> i.areaId == a.id } } +
                 listOf("Sem área" to { i: Item -> state.areas.none { it.id == i.areaId } })
         } else {
             DayPeriod.entries.map { p -> p.label to { i: Item -> i.dayPeriod == p } }

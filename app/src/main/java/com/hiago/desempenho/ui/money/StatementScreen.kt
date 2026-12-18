@@ -187,7 +187,7 @@ fun StatementScreen(state: AppState, vm: MainViewModel, onBack: () -> Unit) {
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             cats.forEach { c ->
                                 DropdownMenuItem(
-                                    text = { Text("${c.icon} ${c.name}") },
+                                    text = { Text(c.name) },
                                     onClick = {
                                         menu = false
                                         // a mesma descrição no resto do extrato ganha a mesma categoria

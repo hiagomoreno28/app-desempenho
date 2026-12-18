@@ -202,9 +202,16 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(DesempenhoTheme.colors.raised),
             contentAlignment = Alignment.Center,
-        ) { Text(emoji, fontSize = 32.sp) }
+        ) {
+            val line = LineIcons.of(emoji)
+            if (line != null) {
+                androidx.compose.material3.Icon(line, contentDescription = null, tint = DesempenhoTheme.colors.textSecondary, modifier = Modifier.size(28.dp))
+            } else {
+                Text(emoji, fontSize = 28.sp)
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
@@ -227,10 +234,39 @@ fun EmptyState(
 /** Ícone (emoji) num círculo com o fundo claro da cor da área. */
 @Composable
 fun ItemIcon(emoji: String, color: Color, modifier: Modifier = Modifier, size: Int = 40) {
-    Box(
-        modifier.size(size.dp).clip(CircleShape).background(color.copy(alpha = if (DesempenhoTheme.colors.dark) 0.22f else 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) { Text(emoji, fontSize = (size * 0.48f).sp) }
+    val line = LineIcons.of(emoji)
+    if (line == null) {
+        // emoji escolhido pela pessoa sem ícone equivalente: continua como era
+        Box(
+            modifier.size(size.dp).clip(CircleShape).background(color.copy(alpha = if (DesempenhoTheme.colors.dark) 0.22f else 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) { Text(emoji, fontSize = (size * 0.48f).sp) }
+        return
+    }
+    // ícone de linha na cor do texto secundário; a cor da área vira um ponto no canto
+    Box(modifier.size(size.dp)) {
+        Box(
+            Modifier.matchParentSize().clip(CircleShape).background(DesempenhoTheme.colors.raised),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                line,
+                contentDescription = null,
+                tint = DesempenhoTheme.colors.textSecondary,
+                modifier = Modifier.size((size * 0.45f).dp),
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .size((size * 0.28f).dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding((size * 0.05f).dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+    }
 }
 
 /**

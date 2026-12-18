@@ -76,7 +76,7 @@ fun ValueSheet(
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp),
         ) {
-            Text("${item.icon}  ${item.name}", style = MaterialTheme.typography.titleLarge)
+            Text(item.name, style = MaterialTheme.typography.titleLarge)
             Text(shortDate(day), style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(
@@ -159,7 +159,7 @@ fun EntryNoteSheet(item: Item, day: Long, note: String, onSave: (String) -> Unit
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("${item.icon}  ${item.name}", style = MaterialTheme.typography.titleLarge)
+            Text(item.name, style = MaterialTheme.typography.titleLarge)
             Text(shortDate(day), style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Nota") }, minLines = 2)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

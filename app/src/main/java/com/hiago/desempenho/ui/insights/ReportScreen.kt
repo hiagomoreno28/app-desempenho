@@ -256,7 +256,7 @@ private object ReportFiles {
             state.areas.forEach { a ->
                 val list = state.items.filter { it.areaId == a.id && it.createdDay <= r.last }
                 if (list.isEmpty()) return@forEach
-                line("${a.icon} ${a.name}", head, 4f)
+                line(a.name, head, 4f)
                 list.forEach { i -> line("   " + itemLine(i, state, r)) }
             }
             state.items.filter { i -> state.areas.none { it.id == i.areaId } && i.createdDay <= r.last }.takeIf { it.isNotEmpty() }?.let { rest ->

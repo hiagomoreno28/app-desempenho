@@ -44,7 +44,7 @@ internal fun AreaChips(areas: List<Area>, selected: Long?, onPick: (Long?) -> Un
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text("Nenhuma") })
         areas.filter { !it.hidden }.forEach { a ->
-            FilterChip(selected = selected == a.id, onClick = { onPick(a.id) }, label = { Text("${a.icon} ${a.name}") })
+            FilterChip(selected = selected == a.id, onClick = { onPick(a.id) }, label = { Text(a.name) })
         }
     }
 }

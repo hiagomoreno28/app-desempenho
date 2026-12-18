@@ -122,14 +122,14 @@ fun PomodoroScreen(state: AppState, prefs: Prefs, vm: MainViewModel, snackbar: S
                     }
                 }
                 Text(
-                    if (t.isBreak) "Pausa ☕" else listOfNotNull(state.area(t.areaId)?.let { "${it.icon} ${it.name}" }, state.task(t.taskId)?.title).joinToString(" · ").ifEmpty { "Foco" },
+                    if (t.isBreak) "Pausa" else listOfNotNull(state.area(t.areaId)?.let { it.name }, state.task(t.taskId)?.title).joinToString(" · ").ifEmpty { "Foco" },
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!t.isBreak) state.items.firstOrNull { it.id == t.itemId }?.let {
-                    Text("Conta no dia em ${it.icon} ${it.name}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    Text("Conta no dia em ${it.name}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 }
                 ProgressRing(progress = 1f - left.toFloat() / (t.minutes * 60_000L), size = 240.dp, color = if (t.isBreak) colors.better else MaterialTheme.colorScheme.primary) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -214,7 +214,7 @@ private fun Setup(
         if (countable.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 countable.forEach { i ->
-                    FilterChip(selected = item == i.id, onClick = { onItem(i.id) }, label = { Text("${i.icon} ${i.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    FilterChip(selected = item == i.id, onClick = { onItem(i.id) }, label = { Text(i.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
                 FilterChip(selected = item == null, onClick = { onItem(null) }, label = { Text("Não contar") })
             }
@@ -259,7 +259,7 @@ internal fun FocusSummary(state: AppState) {
         byArea.entries.sortedByDescending { it.value }.forEach { (areaId, min) ->
             val a = state.area(areaId)
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(a?.let { "${it.icon} ${it.name}" } ?: "Sem área", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(a?.let { it.name } ?: "Sem área", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Text(hm(min), style = MaterialTheme.typography.titleSmall, color = a?.let { colors.area(it.colorIndex) } ?: colors.textSecondary)
             }
         }

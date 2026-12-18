@@ -182,7 +182,7 @@ fun MoneySheet(
                             FilterChip(
                                 selected = account == a.id,
                                 onClick = { account = a.id },
-                                label = { Text("${a.icon} ${a.name}") },
+                                label = { Text(a.name) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             )
                         }
@@ -194,7 +194,7 @@ fun MoneySheet(
                         FilterChip(
                             selected = category == c.id,
                             onClick = { category = c.id },
-                            label = { Text("${c.icon} ${c.name}") },
+                            label = { Text(c.name) },
                             modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }

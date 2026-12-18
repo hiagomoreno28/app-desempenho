@@ -242,7 +242,7 @@ internal fun TaskRow(t: Task, state: AppState, today: Long, onToggle: (Task) -> 
             val sub = listOfNotNull(
                 t.dueDay?.takeIf { !t.done }?.let { Prod.dueLabel(it, today) },
                 state.project(t.projectId)?.name,
-                state.area(t.areaId)?.let { "${it.icon} ${it.name}" },
+                state.area(t.areaId)?.let { it.name },
             ).joinToString(" · ")
             if (sub.isNotEmpty()) {
                 Text(
@@ -290,7 +290,7 @@ private fun ProjectCard(
                     listOfNotNull(
                         "$done de $total tarefas",
                         p.dueDay?.takeIf { !p.done }?.let { "prazo ${shortDate(it)} (${Prod.dueLabel(it, today).lowercase()})" },
-                        state.area(p.areaId)?.let { "${it.icon} ${it.name}" },
+                        state.area(p.areaId)?.let { it.name },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (!p.done && (p.dueDay ?: Long.MAX_VALUE) < today) colors.worse else colors.textSecondary,

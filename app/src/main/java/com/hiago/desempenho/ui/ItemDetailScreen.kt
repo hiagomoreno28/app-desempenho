@@ -101,7 +101,7 @@ fun ItemDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("${item.icon}  ${item.name}", maxLines = 1) },
+                title = { Text(item.name, maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar") }
                 },
@@ -121,7 +121,7 @@ fun ItemDetailScreen(
                 listOfNotNull(
                     ItemText.frequency(item).replaceFirstChar { it.uppercase() },
                     ItemText.goal(item),
-                    area?.let { "${it.icon} ${it.name}" },
+                    area?.let { it.name },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DesempenhoTheme.colors.textSecondary,

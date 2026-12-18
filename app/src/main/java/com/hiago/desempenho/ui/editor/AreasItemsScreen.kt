@@ -193,7 +193,7 @@ private fun AreaHeader(area: Area, onUp: () -> Unit, onDown: () -> Unit, onEdit:
         Box(Modifier.size(12.dp).clip(CircleShape).background(DesempenhoTheme.colors.area(area.colorIndex)))
         Spacer(Modifier.width(8.dp))
         Text(
-            "${area.icon} ${area.name}" + if (area.hidden) " (oculta)" else "",
+            area.name + if (area.hidden) " (oculta)" else "",
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
@@ -254,10 +254,20 @@ private fun AreaDialog(initial: Area, onSave: (Area) -> Unit, onDelete: (() -> U
                             Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (i == a.icon) DesempenhoTheme.colors.areaContainer(a.colorIndex) else MaterialTheme.colorScheme.surfaceContainer)
+                                .background(if (i == a.icon) DesempenhoTheme.colors.raised else MaterialTheme.colorScheme.surfaceContainer)
                                 .clickable { a = a.copy(icon = i) },
                             contentAlignment = Alignment.Center,
-                        ) { Text(i, fontSize = 20.sp) }
+                        ) {
+                            val line = com.hiago.desempenho.ui.components.LineIcons.of(i)
+                            if (line != null) {
+                                androidx.compose.material3.Icon(
+                                    line,
+                                    contentDescription = null,
+                                    tint = if (i == a.icon) MaterialTheme.colorScheme.onSurface else DesempenhoTheme.colors.textSecondary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            } else Text(i, fontSize = 20.sp)
+                        }
                     }
                 }
                 ColorPicker(a.colorIndex) { a = a.copy(colorIndex = it) }
