@@ -29,7 +29,7 @@ fun CountInRow(options: List<Item>, selected: Long?, onSelect: (Long?) -> Unit, 
                 FilterChip(
                     selected = selected == i.id,
                     onClick = { onSelect(i.id) },
-                    label = { Text("${i.icon} ${i.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(i.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
             FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Não contar") })

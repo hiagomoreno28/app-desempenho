@@ -188,12 +188,22 @@ fun ItemEditorScreen(
                             .size(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                if (i == item.icon) DesempenhoTheme.colors.areaContainer(item.colorIndex) else Color.Transparent,
+                                if (i == item.icon) DesempenhoTheme.colors.raised else Color.Transparent,
                             )
                             .clickable(role = Role.RadioButton) { set { it.copy(icon = i) } }
                             .semantics { selected = i == item.icon },
                         contentAlignment = Alignment.Center,
-                    ) { Text(i, fontSize = 22.sp) }
+                    ) {
+                        val line = com.hiago.desempenho.ui.components.LineIcons.of(i)
+                        if (line != null) {
+                            androidx.compose.material3.Icon(
+                                line,
+                                contentDescription = null,
+                                tint = if (i == item.icon) MaterialTheme.colorScheme.onSurface else DesempenhoTheme.colors.textSecondary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        } else Text(i, fontSize = 22.sp)
+                    }
                 }
             }
             ColorPicker(item.colorIndex) { c -> colorTouched = true; set { it.copy(colorIndex = c) } }
@@ -208,7 +218,7 @@ fun ItemEditorScreen(
                             onClick = {
                                 set { it.copy(areaId = a.id, colorIndex = if (colorTouched) it.colorIndex else a.colorIndex) }
                             },
-                            label = { Text("${a.icon} ${a.name}") },
+                            label = { Text(a.name) },
                         )
                     }
                 }

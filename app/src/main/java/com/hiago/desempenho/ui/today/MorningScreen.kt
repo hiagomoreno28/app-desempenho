@@ -231,7 +231,7 @@ private fun DayPlan(state: AppState, intention: String) {
                 Row(Modifier.padding(top = 6.dp)) {
                     Text("${Slots.hhmm(s.start)}–${Slots.hhmm(s.end)}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                     Spacer(Modifier.size(12.dp))
-                    Text("${i.icon} ${i.name}", style = MaterialTheme.typography.bodyMedium)
+                    Text(i.name, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

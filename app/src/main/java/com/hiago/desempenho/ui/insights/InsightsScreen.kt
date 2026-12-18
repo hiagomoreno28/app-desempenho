@@ -137,7 +137,7 @@ fun InsightsScreen(
             val rows = now.entries.sortedByDescending { it.value }.map { (areaId, min) ->
                 val a = state.area(areaId)
                 val prev = before[areaId] ?: 0
-                (a?.let { "${it.icon} ${it.name}" } ?: "Sem área") to (hm(min) + if (prev > 0) " (antes ${hm(prev)})" else "")
+                (a?.let { it.name } ?: "Sem área") to (hm(min) + if (prev > 0) " (antes ${hm(prev)})" else "")
             }
             if (rows.size > 1) rows + ("Total" to hm(now.values.sum())) else rows
         }
@@ -277,11 +277,11 @@ private fun Picker(label: String, current: Item, options: List<Item>, modifier: 
         Text(label, style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary)
         Box {
             OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("${current.icon} ${current.name}", maxLines = 1)
+                Text(current.name, maxLines = 1)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { o ->
-                    DropdownMenuItem(text = { Text("${o.icon} ${o.name}") }, onClick = { open = false; onPick(o) })
+                    DropdownMenuItem(text = { Text(o.name) }, onClick = { open = false; onPick(o) })
                 }
             }
         }

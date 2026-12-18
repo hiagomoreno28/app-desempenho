@@ -113,7 +113,7 @@ fun AreasScreen(
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Todas", null, selected == null) { selected = null }
-            areas.forEach { a -> Pill("${a.icon} ${a.name}", DesempenhoTheme.colors.area(a.colorIndex), selected == a.id) { selected = a.id } }
+            areas.forEach { a -> Pill(a.name, DesempenhoTheme.colors.area(a.colorIndex), selected == a.id) { selected = a.id } }
         }
         PeriodSelector(period, { period = it; prefs.setPeriod("areas", it.days) })
 
@@ -193,7 +193,7 @@ private fun AllAreas(areas: List<Area>, state: AppState, period: Period, onSelec
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${a.icon} ${a.name}", style = MaterialTheme.typography.bodyLarge)
+                    Text(a.name, style = MaterialTheme.typography.bodyLarge)
                     Text(
                         if (items.isEmpty()) "sem itens" else if (items.size == 1) "1 item" else "${items.size} itens",
                         style = MaterialTheme.typography.bodySmall,
@@ -226,7 +226,7 @@ private fun OneArea(
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                Text("${area.icon} ${area.name}", style = MaterialTheme.typography.titleMedium)
+                Text(area.name, style = MaterialTheme.typography.titleMedium)
                 Text("Metas cumpridas em ${period.label}", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
                 DeltaText(s.delta)
             }

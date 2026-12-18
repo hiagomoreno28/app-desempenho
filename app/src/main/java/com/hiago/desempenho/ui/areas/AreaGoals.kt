@@ -159,7 +159,7 @@ private fun AreaGoalSheet(
                     FilterChip(
                         selected = itemId == i.id,
                         onClick = { itemId = i.id; unit = if (i.type == ItemType.YesNo) "dias" else i.unit },
-                        label = { Text("${i.icon} ${i.name}") },
+                        label = { Text(i.name) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }

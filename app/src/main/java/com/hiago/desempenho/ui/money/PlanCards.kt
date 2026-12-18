@@ -163,7 +163,7 @@ fun SubscriptionSheet(initial: Subscription, state: AppState, onSave: (Subscript
         if (cats.isNotEmpty()) {
             Text("Categoria", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                cats.forEach { c -> FilterChip(selected = category == c.id, onClick = { category = if (category == c.id) null else c.id }, label = { Text("${c.icon} ${c.name}") }) }
+                cats.forEach { c -> FilterChip(selected = category == c.id, onClick = { category = if (category == c.id) null else c.id }, label = { Text(c.name) }) }
             }
         }
         Row(Modifier.fillMaxWidth().clickable { autoLog = !autoLog }, verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +260,7 @@ fun WishSheet(initial: Wish, state: AppState, onSave: (Wish) -> Unit, onBought: 
             Text("Dinheiro guardado", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = account == null, onClick = { account = null }, label = { Text("Valor à mão") })
-                state.accounts.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text("${a.icon} ${a.name}") }) }
+                state.accounts.forEach { a -> FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.name) }) }
             }
         }
         if (account == null) AmountField(saved, { saved = it }, "Já tenho guardado")
@@ -325,7 +325,7 @@ fun SimulatorSheet(state: AppState, monthlyAvg: Double?, onDismiss: () -> Unit) 
                     FilterChip(
                         selected = account == st.account.id,
                         onClick = { account = st.account.id; initial = amountText(balanceOf(st.account.id)) },
-                        label = { Text("${st.account.icon} ${st.account.name}") },
+                        label = { Text(st.account.name) },
                     )
                 }
             }

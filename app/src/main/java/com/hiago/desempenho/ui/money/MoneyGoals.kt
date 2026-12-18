@@ -342,14 +342,14 @@ fun RecurringDialog(
                 if (kind == MoneyKind.Investment && accounts.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         accounts.forEach { a ->
-                            FilterChip(account == a.id, { account = a.id }, { Text("${a.icon} ${a.name}") }, Modifier.heightIn(min = 48.dp))
+                            FilterChip(account == a.id, { account = a.id }, { Text(a.name) }, Modifier.heightIn(min = 48.dp))
                         }
                     }
                 }
                 if (kind != MoneyKind.Income) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         categories.filter { !it.archived }.forEach { c ->
-                            FilterChip(category == c.id, { category = c.id }, { Text("${c.icon} ${c.name}") }, Modifier.heightIn(min = 48.dp))
+                            FilterChip(category == c.id, { category = c.id }, { Text(c.name) }, Modifier.heightIn(min = 48.dp))
                         }
                     }
                 }

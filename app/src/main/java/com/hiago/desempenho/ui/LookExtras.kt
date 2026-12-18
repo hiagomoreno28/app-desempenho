@@ -105,7 +105,7 @@ internal fun AreaColorsCard(areas: List<Area>, onColor: (Area, Int) -> Unit) {
             ) {
                 Box(Modifier.size(20.dp).clip(CircleShape).background(colors.area(a.colorIndex)))
                 Spacer(Modifier.width(12.dp))
-                Text("${a.icon} ${a.name}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(a.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Text(if (open == a.id) "escolhendo" else "trocar", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
             if (open == a.id) {

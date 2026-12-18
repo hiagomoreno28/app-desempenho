@@ -187,7 +187,7 @@ private fun Courses(state: AppState, vm: MainViewModel) {
                             c.status.label,
                             c.platform.takeIf { it.isNotBlank() },
                             hm(min) + if (c.totalHours > 0) " de ${hm((c.totalHours * 60).toInt())}" else "",
-                            state.area(c.areaId)?.let { "${it.icon} ${it.name}" },
+                            state.area(c.areaId)?.let { it.name },
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,

@@ -96,7 +96,7 @@ fun MoneyListScreen(state: AppState, vm: MainViewModel, onBack: () -> Unit) {
                         FilterChip(
                             filter == c.id,
                             { filter = if (filter == c.id) null else c.id },
-                            { Text("${c.icon} ${c.name}") },
+                            { Text(c.name) },
                             Modifier.heightIn(min = 48.dp),
                         )
                     }

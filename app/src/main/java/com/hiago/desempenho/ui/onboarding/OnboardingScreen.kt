@@ -224,7 +224,7 @@ private fun ColumnScope.Areas(picked: Map<String, Set<String>>, onChange: (Map<S
                 onClick = {
                     onChange(if (on) picked - p.key else picked + (p.key to p.suggestions.filter { it.on }.map { it.key }.toSet()))
                 },
-                label = { Text("${p.icon} ${p.name}", style = MaterialTheme.typography.bodyLarge) },
+                label = { Text(p.name, style = MaterialTheme.typography.bodyLarge) },
                 modifier = Modifier.heightIn(min = 44.dp),
             )
         }
@@ -246,7 +246,7 @@ private fun ColumnScope.Habits(picked: Map<String, Set<String>>, onChange: (Map<
     Text("Ajuste os hábitos sugeridos", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
     Text("Comece com poucos. As metas mudam depois em Ajustes › Áreas e itens.", style = MaterialTheme.typography.bodyMedium, color = DesempenhoTheme.colors.textSecondary)
     Starter.packs.filter { it.key in picked }.forEach { p ->
-        Text("${p.icon} ${p.name}", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        Text(p.name, style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
         AppCard(padding = 4) {
             p.suggestions.forEach { s ->
                 val on = s.key in picked.getValue(p.key)
@@ -259,7 +259,7 @@ private fun ColumnScope.Habits(picked: Map<String, Set<String>>, onChange: (Map<
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("${s.icon} ${s.name}", style = MaterialTheme.typography.bodyLarge)
+                        Text(s.name, style = MaterialTheme.typography.bodyLarge)
                         Text(s.label, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
                     }
                     Switch(checked = on, onCheckedChange = { toggle() })

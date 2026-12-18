@@ -53,7 +53,7 @@ fun ChallengesDialog(existing: Set<String>, onAdd: (Set<String>) -> Unit, onDism
                     ) {
                         Checkbox(checked = on, onCheckedChange = null, enabled = !has)
                         Column(Modifier.weight(1f)) {
-                            Text("${c.icon} ${c.name}", style = MaterialTheme.typography.bodyLarge)
+                            Text(c.name, style = MaterialTheme.typography.bodyLarge)
                             Text(if (has) "já está em Hoje" else c.text, style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
                         }
                     }
