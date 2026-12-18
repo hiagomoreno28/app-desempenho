@@ -339,22 +339,23 @@ private fun PendingCard(count: Int, onClick: () -> Unit) {
 @Composable
 private fun BudgetCard(s: Money.MonthSummary, isCurrent: Boolean, onSetBudget: () -> Unit) {
     val colors = DesempenhoTheme.colors
-    AppCard {
-        Text("Gasto no mês", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(fmtMoney(s.spent), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            if (s.budget != null) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "de ${fmtMoney(s.budget)}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
+    AppCard(padding = 20) {
+        // o número que importa no mês corrente: quanto ainda dá para gastar por dia
+        val perDay = s.perDay
+        if (isCurrent && perDay != null && s.budget != null) {
+            Text("Dá para gastar por dia, nos ${s.daysLeft} dias que faltam", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+            Text(
+                fmtMoney(perDay),
+                style = MaterialTheme.typography.displayMedium,
+                color = if (perDay > 0) MaterialTheme.colorScheme.onSurface else colors.worse,
+            )
+            Spacer(Modifier.height(16.dp))
+        } else {
+            Text("Gasto no mês", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+            Text(fmtMoney(s.spent), style = MaterialTheme.typography.displaySmall)
+            Spacer(Modifier.height(8.dp))
         }
         if (s.budget == null) {
-            Spacer(Modifier.height(4.dp))
             Text(
                 "Defina um orçamento nas categorias para ver quanto ainda dá para gastar.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -363,41 +364,30 @@ private fun BudgetCard(s: Money.MonthSummary, isCurrent: Boolean, onSetBudget: (
             TextButton(onClick = onSetBudget) { Text("Definir orçamento") }
             return@AppCard
         }
-        Spacer(Modifier.height(12.dp))
-        BudgetBar(s.usedShare ?: 0.0, pace = if (isCurrent) s.pace else null, height = 12)
+        BudgetBar(s.usedShare ?: 0.0, pace = if (isCurrent) s.pace else null, height = 8)
         Spacer(Modifier.height(8.dp))
         val left = s.left ?: 0.0
         Row {
             Text(
-                if (left >= 0) "Sobram ${fmtMoney(left)}" else "Passou ${fmtMoney(-left)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (left >= 0) colors.textSecondary else colors.worse,
+                "${fmtMoney(s.spent)} de ${fmtMoney(s.budget)}",
+                style = com.hiago.desempenho.ui.theme.MetaStyle,
+                color = colors.textSecondary,
                 modifier = Modifier.weight(1f),
             )
             if (isCurrent) {
                 Text(
                     "dia ${(s.pace * s.month.lengthOfMonth()).toInt()} de ${s.month.lengthOfMonth()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
+                    style = com.hiago.desempenho.ui.theme.MetaStyle,
+                    color = colors.textMuted,
                 )
             }
         }
-        if (isCurrent && s.perDay != null) {
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(Modifier.height(12.dp))
-            Text("Dá para gastar por dia", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-            Text(
-                fmtMoney(s.perDay!!),
-                style = MaterialTheme.typography.headlineSmall,
-                color = if (s.perDay!! > 0) MaterialTheme.colorScheme.primary else colors.worse,
-            )
-            Text(
-                "nos ${s.daysLeft} dias que faltam, contando hoje",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-            )
-        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (left >= 0) "Sobram ${fmtMoney(left)} no mês" else "Passou ${fmtMoney(-left)} do orçamento",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (left >= 0) MaterialTheme.colorScheme.onSurface else colors.worse,
+        )
     }
 }
 

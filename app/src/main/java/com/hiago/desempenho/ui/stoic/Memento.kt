@@ -53,7 +53,7 @@ fun MementoMori(birth: Long?, today: Long, onBirth: (Long?) -> Unit) {
     AppCard {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column {
-                Text(fmt(life.weeksLived.toDouble(), 0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                Text(fmt(life.weeksLived.toDouble(), 0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium)
                 Text("semanas vividas", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
             Column {

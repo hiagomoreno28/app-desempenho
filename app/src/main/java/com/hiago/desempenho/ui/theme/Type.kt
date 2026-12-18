@@ -12,7 +12,7 @@ import com.hiago.desempenho.R
 val GeistFamily = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),
     Font(R.font.geist_medium, FontWeight.Medium),
-    Font(R.font.geist_semibold, FontWeight.SemiBold),
+    Font(R.font.geist_semibold, FontWeight.Medium),
 )
 
 /** Geist Mono: valores, contagens e datas curtas. */

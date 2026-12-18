@@ -62,7 +62,7 @@ fun DisciplineCard(week: Discipline.Week, history: List<Discipline.Week>) {
                     drawArc(primary, -90f, 360f * (score ?: 0) / 100f, false, style = Stroke(w, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(score?.toString() ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    Text(score?.toString() ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium)
                     Text("de 100", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                 }
             }
