@@ -75,6 +75,8 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     // instala os perfis de inicialização que vêm com o Compose: o app abre e rola mais rápido
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // widget "Placar do dia" na tela inicial
+    implementation("androidx.glance:glance-appwidget:1.1.1")
 
     // Health Connect: leitura de passos, sono e peso (opcional, em Corpo). Pede compileSdk 36 e AGP 8.9.1.
     implementation("androidx.health.connect:connect-client:1.1.0")

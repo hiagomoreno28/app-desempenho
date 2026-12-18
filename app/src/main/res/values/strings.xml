@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Desempenho</string>
+    <string name="widget_placar_desc">Placar do dia, próximo item e a semana</string>
 </resources>
