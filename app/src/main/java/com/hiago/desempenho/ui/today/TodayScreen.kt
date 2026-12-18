@@ -156,6 +156,9 @@ fun TodayScreen(
     onMorning: () -> Unit = {},
     /** De onde vem a frase do dia. */
     quoteMix: com.hiago.desempenho.data.DailyQuote.Mix = com.hiago.desempenho.data.DailyQuote.Mix.Both,
+    /** Mostra uma vez a dica de arrastar para marcar ou pular. */
+    swipeHint: Boolean = false,
+    onSwipeHintSeen: () -> Unit = {},
 ) {
     var day by rememberSaveable { mutableLongStateOf(state.today) }
     LaunchedEffect(state.today) { if (day > state.today) day = state.today }
@@ -296,25 +299,6 @@ fun TodayScreen(
             }
         }
         if (day == state.today && intro != null) item(key = "intro") { intro() }
-        if (nextActions.isNotEmpty()) item(key = "proxima") { NextActionCard(nextActions, ::act) }
-        if (day == state.today) {
-            if (!hideExtras) item(key = "frase") {
-                val h = com.hiago.desempenho.data.DailyQuote.highlightOf(state.today, state.bookNotes, state.books, quoteMix)
-                if (h != null) {
-                    com.hiago.desempenho.ui.stoic.HighlightCard(h)
-                } else {
-                    val q = Stoic.quoteOf(state.today)
-                    QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
-                }
-            }
-            // As revisões da manhã e da noite saíram de Hoje; continuam no Diário.
-            if (tasksCard != null) item(key = "tarefas") { tasksCard() }
-            if (focusCard != null) item(key = "foco") { focusCard() }
-            if (mindCard != null) item(key = "mente") { mindCard() }
-            if (bodyCard != null) item(key = "corpo") { bodyCard() }
-            if (readingCard != null) item(key = "leitura") { readingCard() }
-            if (studyCard != null) item(key = "estudo") { studyCard() }
-        }
         if (day != state.today) {
             item(key = "editando") { EditingBanner(day) { day = state.today } }
         } else if (showYesterdayCard(state)) {
@@ -345,16 +329,24 @@ fun TodayScreen(
             return@LazyColumn
         }
         item(key = "resumo") {
-            Column {
-                DaySummary(state.loggingStreak, doneCount, scheduled.size, complete)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DayScoreCard(
+                    done = doneCount,
+                    total = scheduled.size,
+                    complete = complete,
+                    streak = state.loggingStreak,
+                    next = nextActions,
+                    onAct = ::act,
+                )
                 if (day == state.today) {
-                    FilterChip(
-                        selected = onlyMissing,
-                        onClick = { onOnlyMissing(!onlyMissing) },
-                        label = { Text("Só o que falta") },
-                        modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp),
+                    MissingFilter(
+                        onlyMissing = onlyMissing,
+                        total = scheduled.size,
+                        missing = scheduled.size - doneCount,
+                        onChange = onOnlyMissing,
                     )
                 }
+                if (swipeHint && day == state.today && scheduled.isNotEmpty()) SwipeHintCard(onSwipeHintSeen)
             }
         }
 
@@ -384,6 +376,8 @@ fun TodayScreen(
                     SectionHeader("$label · ${all.count(::handled)} de ${all.size}")
                 }
                 rows(pending, state, day, actions)
+            } else if (all.isNotEmpty() && !hideExtras) {
+                item(key = "c-$gi") { CompletedGroupRow(label, all.size) { showDone = !showDone } }
             }
         }
         val done = scheduled.filter { handled(it) && it.id !in lingering }
@@ -420,6 +414,25 @@ fun TodayScreen(
                 CollapsibleHeader("Não é para hoje · ${off.size}", open = showOff || scheduled.isEmpty()) { showOff = !showOff }
             }
             if (showOff || scheduled.isEmpty()) rows(off, state, day, actions)
+        }
+        if (day == state.today && !hideExtras) {
+            item(key = "h-mais") { SectionHeader("Mais de hoje", Modifier.padding(top = 12.dp)) }
+            item(key = "frase") {
+                val h = com.hiago.desempenho.data.DailyQuote.highlightOf(state.today, state.bookNotes, state.books, quoteMix)
+                if (h != null) {
+                    com.hiago.desempenho.ui.stoic.HighlightCard(h)
+                } else {
+                    val q = Stoic.quoteOf(state.today)
+                    QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
+                }
+            }
+            // As revisões da manhã e da noite saíram de Hoje; continuam no Diário.
+            if (tasksCard != null) item(key = "tarefas") { tasksCard() }
+            if (focusCard != null) item(key = "foco") { focusCard() }
+            if (mindCard != null) item(key = "mente") { mindCard() }
+            if (bodyCard != null) item(key = "corpo") { bodyCard() }
+            if (readingCard != null) item(key = "leitura") { readingCard() }
+            if (studyCard != null) item(key = "estudo") { studyCard() }
         }
         if (!hideExtras) item(key = "gastos") {
             DayMoney(

@@ -1,5 +1,11 @@
 package com.hiago.desempenho.ui.components
 
+import androidx.compose.foundation.layout.padding
+
+import androidx.compose.foundation.layout.fillMaxHeight
+
+import androidx.compose.foundation.background
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -86,37 +92,41 @@ fun WeekStrip(
             val d = startDay + i
             val future = d > today
             val isSel = d == selected
+            val isToday = d == today
+            val p = if (future) 0f else progressOf(d).coerceIn(0f, 1f)
             Column(
                 Modifier
                     .width(44.dp)
                     .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSel) DesempenhoTheme.colors.raised else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable(enabled = !future) { onSelect(d) }
                     .alpha(if (future) 0.4f else 1f)
-                    .semantics { contentDescription = shortDate(d) + if (d == today) ", hoje" else "" },
+                    .semantics { contentDescription = shortDate(d) + (if (isToday) ", hoje" else "") + ", ${(p * 100).toInt()}% feito" }
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(4.dp))
                 Text(
                     weekdayLetter(d),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSel) MaterialTheme.colorScheme.primary else DesempenhoTheme.colors.textSecondary,
-                    fontWeight = if (d == today) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSel) MaterialTheme.colorScheme.onSurface else DesempenhoTheme.colors.textMuted,
                 )
-                Spacer(Modifier.height(4.dp))
-                ProgressRing(
-                    progress = if (future) 0f else progressOf(d),
-                    size = 32.dp,
-                    stroke = 3.dp,
-                    color = MaterialTheme.colorScheme.primary,
+                Spacer(Modifier.height(6.dp))
+                // régua: uma barra fina que enche conforme o dia foi cumprido
+                Box(
+                    Modifier.width(6.dp).height(36.dp).clip(RoundedCornerShape(3.dp)).background(DesempenhoTheme.colors.track),
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Text(
-                        "${LocalDate.ofEpochDay(d).dayOfMonth}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    Box(
+                        Modifier.fillMaxWidth().fillMaxHeight(p).clip(RoundedCornerShape(3.dp))
+                            .background(if (isToday) MaterialTheme.colorScheme.primary else DesempenhoTheme.colors.textMuted),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${LocalDate.ofEpochDay(d).dayOfMonth}",
+                    style = com.hiago.desempenho.ui.theme.MetaStyle,
+                    color = if (isSel) MaterialTheme.colorScheme.onSurface else DesempenhoTheme.colors.textMuted,
+                )
             }
         }
     }
