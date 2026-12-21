@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import com.hiago.desempenho.data.ReviewKind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
@@ -58,7 +57,6 @@ import com.hiago.desempenho.ui.money.MoneyScreen
 import com.hiago.desempenho.ui.onboarding.OnboardingScreen
 import com.hiago.desempenho.ui.onboarding.Start
 import com.hiago.desempenho.ui.today.TodayScreen
-import com.hiago.desempenho.ui.today.MorningScreen
 import com.hiago.desempenho.ui.diary.DiaryScreen
 import com.hiago.desempenho.ui.diary.DiaryTab
 import com.hiago.desempenho.ui.diary.MindSection
@@ -113,7 +111,6 @@ private object Route {
     const val FOCUS = "leitura-foco"
     const val BODY = "corpo"
     const val TASKS = "tarefas"
-    const val MORNING = "manha"
     const val REPORT = "relatorio"
     const val STATEMENT = "extrato"
     const val SEARCH = "busca"
@@ -142,10 +139,9 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val tip by prefs.tip.collectAsStateWithLifecycle()
     val sawProgress by prefs.sawProgress.collectAsStateWithLifecycle()
     val onlyMissing by prefs.onlyMissing.collectAsStateWithLifecycle()
-    val routine by prefs.routine.collectAsStateWithLifecycle()
     val quoteMix by prefs.quoteMix.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Hoje) }
-    var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Revisoes) }
+    var diaryTab by rememberSaveable { mutableStateOf(DiaryTab.Humor) }
     var mindSection by rememberSaveable { mutableStateOf(MindSection.Diario) }
     var readingTab by rememberSaveable { mutableStateOf(ReadingTab.Resumo) }
     var studyTab by rememberSaveable { mutableStateOf(StudyTab.Flashcards) }
@@ -168,7 +164,6 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
             BackupScreen(vm, prefs, onBack = ::pop, state = state, onDemo = if (state.demo) null else { { vm.startDemo(); stack = emptyList() } })
             return
         }
-        route == Route.MORNING -> { MorningScreen(state, vm, onClose = ::pop); return }
         route == Route.REPORT -> { com.hiago.desempenho.ui.insights.ReportScreen(state, onBack = ::pop); return }
         route == Route.REMINDERS -> { RemindersScreen(prefs, vm, onBack = ::pop); return }
         route == Route.CATALOG -> { CatalogScreen(onBack = ::pop); return }
@@ -413,13 +408,10 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 onNew = { push(Route.NEW_ITEM) },
                 modifier = m,
                 onSettings = { push(Route.SETTINGS) },
-                onControl = { diaryTab = DiaryTab.Controle; mindSection = MindSection.Diario; tab = Tab.Diario },
                 readingCard = readingCard,
                 bodyCard = bodyCard,
-                routine = routine,
                 onlyMissing = onlyMissing,
                 onOnlyMissing = prefs::setOnlyMissing,
-                onMorning = { push(Route.MORNING) },
                 quoteMix = quoteMix,
                 swipeHint = !swipeHintSeen,
                 onSwipeHintSeen = prefs::setSwipeHintSeen,
@@ -448,7 +440,6 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                                 listOf(
                                     FirstStep("Criar suas áreas e hábitos", state.items.isNotEmpty()),
                                     FirstStep("Marcar o primeiro hábito", state.daysWithEntries.isNotEmpty()),
-                                    FirstStep("Fazer a primeira revisão da noite", state.reviews.any { it.kind == ReviewKind.Evening }),
                                     FirstStep("Ver seu painel em Progresso", sawProgress),
                                 ),
                                 onClose = { prefs.setFirstSteps(false) },
@@ -490,7 +481,6 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                 state = state,
                 onSettings = { push(Route.SETTINGS) },
                 onToggleFavorite = vm::toggleFavorite,
-                onSaveReview = vm::saveReview,
                 onSaveControl = vm::saveControl,
                 onDeleteControl = vm::deleteControl,
                 birth = birth,

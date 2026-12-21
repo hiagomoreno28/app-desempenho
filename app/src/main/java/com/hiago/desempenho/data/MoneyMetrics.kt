@@ -19,9 +19,12 @@ object MoneyMetrics {
         return ((budget - fixed) / len).takeIf { it > 0 }
     }
 
+    /** Gasto que conta no limite do dia: sem contas fixas (já descontadas do limite) nem aportes. */
+    fun isVariable(e: MoneyEntry): Boolean = e.kind == MoneyKind.Expense && e.recurringId == null
+
     /** Gasto variável de cada dia, de [from] a [to] (dias sem gasto valem 0). */
     fun dailySpent(money: List<MoneyEntry>, from: Long, to: Long): Map<Long, Double> {
-        val byDay = money.filter { it.kind == MoneyKind.Expense && it.recurringId == null && it.day in from..to }
+        val byDay = money.filter { isVariable(it) && it.day in from..to }
             .groupBy { it.day }.mapValues { (_, l) -> l.sumOf { it.amount } }
         return (from..to).associateWith { byDay[it] ?: 0.0 }
     }
@@ -35,7 +38,7 @@ object MoneyMetrics {
         areaId: Long?,
         today: Long,
     ): Result {
-        val variable = money.filter { it.kind == MoneyKind.Expense && it.recurringId == null && it.day <= today }
+        val variable = money.filter { isVariable(it) && it.day <= today }
         val first = variable.minOfOrNull { it.day } ?: return Result(emptyList(), emptyMap())
         val spent = dailySpent(variable, first, today)
         val limit = dailyLimit(categories, recurring, today)

@@ -69,7 +69,7 @@ private fun scoreOf(items: List<Item>, state: AppState, days: Int): AreaScore {
 private fun areaSpark(items: List<Item>, state: AppState): List<Double?> =
     (13 downTo 0).map { k ->
         val d = state.today - k
-        val due = items.filter { it.createdDay <= d && Logic.isScheduled(it, d) }
+        val due = items.filter { it.createdDay <= d && Logic.isDue(it, state.byDay(it.id), d) }
         if (due.isEmpty()) null else due.count { Logic.isHandled(it, state.entry(it.id, d)) }.toDouble() / due.size
     }
 

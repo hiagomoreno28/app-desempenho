@@ -40,9 +40,7 @@ class NudgesTest {
         assertEquals("A, B e mais 2", Nudges.names(l))
     }
 
-    @Test fun revisaoELeitura() {
-        assertTrue(Nudges.eveningDone(listOf(Review(d, ReviewKind.Evening)), d))
-        assertFalse(Nudges.eveningDone(listOf(Review(d, ReviewKind.Morning), Review(d - 1, ReviewKind.Evening)), d))
+    @Test fun leitura() {
         assertTrue(Nudges.readToday(listOf(ReadingSession(day = d, seconds = 600)), d))
         assertFalse(Nudges.readToday(listOf(ReadingSession(day = d - 1, seconds = 600)), d))
     }

@@ -30,13 +30,9 @@ import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.stoic.QuoteCard
-import com.hiago.desempenho.ui.stoic.ReviewSheet
-import com.hiago.desempenho.ui.stoic.ReviewsList
-import com.hiago.desempenho.data.Review
 import com.hiago.desempenho.data.ControlNote
 import com.hiago.desempenho.ui.stoic.ControlList
 import com.hiago.desempenho.ui.stoic.ControlSheet
-import com.hiago.desempenho.data.ReviewKind
 import androidx.compose.runtime.remember
 
 /** As duas partes da aba Mente. */
@@ -44,12 +40,12 @@ enum class MindSection(val label: String) { Diario("Diário"), Leitura("Leitura"
 
 /** Abas internas do Diário. */
 enum class DiaryTab(val label: String) {
-    Revisoes("Revisões"), Praticas("Práticas"), Busca("Busca"), Humor("Humor"), Gratidao("Gratidão"), Respirar("Respirar"),
+    Humor("Humor"), Gratidao("Gratidão"), Respirar("Respirar"), Praticas("Práticas"), Busca("Busca"),
     Controle("Controle"), Frases("Frases"), Memento("Memento mori"),
 }
 
 /**
- * Aba Mente: o Diário (revisões da manhã e da noite, dicotomia do controle, frases favoritas e
+ * Aba Mente: o Diário (humor, gratidão, respiração, práticas, dicotomia do controle, frases favoritas e
  * memento mori) e a Leitura (estante, cronômetro, aprendizados e conquistas), trocados no topo.
  */
 @Composable
@@ -57,13 +53,12 @@ fun DiaryScreen(
     state: AppState,
     onSettings: () -> Unit,
     onToggleFavorite: (Int) -> Unit,
-    onSaveReview: (Review) -> Unit,
     onSaveControl: (ControlNote) -> Unit,
     onDeleteControl: (ControlNote) -> Unit,
     birth: Long?,
     onBirth: (Long?) -> Unit,
     modifier: Modifier = Modifier,
-    tab: DiaryTab = DiaryTab.Revisoes,
+    tab: DiaryTab = DiaryTab.Humor,
     onTab: (DiaryTab) -> Unit = {},
     section: MindSection = MindSection.Diario,
     onSection: (MindSection) -> Unit = {},
@@ -73,7 +68,6 @@ fun DiaryScreen(
     /** Flashcards, cursos e idiomas. */
     study: @Composable () -> Unit = {},
 ) {
-    var open by remember { mutableStateOf<Review?>(null) }
     var control by remember { mutableStateOf<ControlNote?>(null) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +75,7 @@ fun DiaryScreen(
                 Text("Mente", style = MaterialTheme.typography.titleLarge)
                 Text(
                     when (section) {
-                        MindSection.Diario -> "revisões, humor, gratidão e respiração"
+                        MindSection.Diario -> "humor, gratidão e respiração"
                         MindSection.Leitura -> "estante, cronômetro e aprendizados"
                         MindSection.Estudo -> "flashcards, cursos e idiomas"
                     },
@@ -110,15 +104,6 @@ fun DiaryScreen(
             }
         }
         if (section == MindSection.Diario) when (tab) {
-            DiaryTab.Revisoes -> if (state.reviews.isEmpty()) {
-                EmptyState(
-                    emoji = "🌅",
-                    title = "Nenhuma revisão ainda",
-                    text = "Em Hoje: de manhã, a intenção e o obstáculo do dia; à noite, o que fiz bem, onde errei e o que faltou.",
-                )
-            } else {
-                ReviewsList(state.reviews, state.today) { open = it }
-            }
             DiaryTab.Controle -> ControlList(
                 state.control,
                 onNew = { control = ControlNote(day = state.today, text = "") },
@@ -146,17 +131,6 @@ fun DiaryScreen(
             onSave = onSaveControl,
             onDelete = if (c.id != 0L) onDeleteControl else null,
             onDismiss = { control = null },
-        )
-    }
-    open?.let { r ->
-        ReviewSheet(
-            day = r.day,
-            kind = r.kind,
-            initial = r,
-            morning = state.review(r.day, ReviewKind.Morning),
-            onSave = onSaveReview,
-            onControl = null,
-            onDismiss = { open = null },
         )
     }
 }

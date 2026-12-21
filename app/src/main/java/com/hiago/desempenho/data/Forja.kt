@@ -14,6 +14,8 @@ object Forja {
     const val PACKAGE = "com.hiago.forja"
     const val AUTHORITY = "com.hiago.forja.dados"
     const val TAG = "Forja"
+    /** Nota de um registro do Forja que a pessoa corrigiu ou desmarcou: passa a valer o que ela deixou. */
+    const val MANUAL = "Corrigido à mão"
     /** Quantos dias para trás são lidos a cada abertura. */
     const val DAYS = 30
 

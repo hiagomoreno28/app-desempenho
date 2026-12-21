@@ -22,6 +22,17 @@ object Logic {
         Frequency.Weekdays -> item.weekdays and (1 shl weekdayIndex(day)) != 0
     }
 
+    /**
+     * O item é para este dia? Igual a [isScheduled], mas o de "X vezes por semana" descansa nos dias
+     * depois de bater a meta da semana. Com registro no dia, ele continua contando.
+     */
+    fun isDue(item: Item, byDay: Map<Long, Entry>, day: Long): Boolean {
+        if (byDay[day] != null) return true
+        if (!isScheduled(item, day)) return false
+        if (item.frequency != Frequency.TimesPerWeek || item.timesPerWeek <= 0) return true
+        return (weekStart(day) until day).count { isDone(item, byDay[it]) } < item.timesPerWeek
+    }
+
     /** O item conta como resolvido no dia (sai da lista de pendentes). */
     fun isHandled(item: Item, e: Entry?): Boolean {
         if (e == null) return false

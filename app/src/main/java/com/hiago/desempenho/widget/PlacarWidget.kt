@@ -47,8 +47,9 @@ data class PlacarData(val done: Int, val total: Int, val week: List<Pair<String,
             val dao = (context.applicationContext as DesempenhoApp).db.dao()
             val today = LocalDate.now().toEpochDay()
             val items = dao.allItemsOnce().filter { !it.archived }
-            val entries = dao.entriesSince(today - 6).groupBy { it.itemId }.mapValues { (_, l) -> l.associateBy { it.day } }
-            fun due(day: Long): List<Item> = items.filter { it.createdDay <= day && Logic.isScheduled(it, day) }
+            // 7 dias da régua e mais a semana antes, para saber se a meta semanal já tinha sido batida
+            val entries = dao.entriesSince(today - 13).groupBy { it.itemId }.mapValues { (_, l) -> l.associateBy { it.day } }
+            fun due(day: Long): List<Item> = items.filter { it.createdDay <= day && Logic.isDue(it, entries[it.id].orEmpty(), day) }
             fun handled(i: Item, day: Long) = Logic.isHandled(i, entries[i.id]?.get(day))
             val todayDue = due(today)
             val week = (6 downTo 0).map { k ->

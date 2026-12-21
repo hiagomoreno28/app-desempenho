@@ -56,4 +56,14 @@ class ForjaTest {
         assertTrue(Forja.merge(w, kg, links, existing, zone).isEmpty())
         assertNull(Forja.label(Entry(1, d(4), 1.0, note = "minha nota")))
     }
+
+    @Test fun registroCorrigidoNaoVoltaNaReleitura() {
+        val w = listOf(Forja.Workout("Treino B", ms(4, 19), ms(4, 20), 10))
+        val existing = mapOf(
+            1L to mapOf(d(4) to Entry(1, d(4), null, note = Forja.MANUAL)), // desmarcado
+            2L to mapOf(d(4) to Entry(2, d(4), 45.0, note = Forja.MANUAL)),
+        )
+        assertTrue(existing.values.none { m -> m.values.any(Forja::isFromForja) })
+        assertTrue(Forja.merge(w, emptyList(), Forja.Links(1, 2, null), existing, zone).isEmpty())
+    }
 }

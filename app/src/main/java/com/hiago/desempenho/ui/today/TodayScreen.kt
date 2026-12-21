@@ -78,9 +78,7 @@ import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.ItemType
 import com.hiago.desempenho.data.Logic
 import com.hiago.desempenho.data.NextAction
-import com.hiago.desempenho.data.DayDigest
 import com.hiago.desempenho.data.Slots
-import com.hiago.desempenho.data.Task
 import androidx.compose.material3.FilterChip
 import com.hiago.desempenho.ui.ItemText
 import com.hiago.desempenho.ui.components.CheckCircle
@@ -98,8 +96,6 @@ import com.hiago.desempenho.ui.components.itemColor
 import com.hiago.desempenho.ui.components.longDate
 import com.hiago.desempenho.ui.components.SettingsButton
 import com.hiago.desempenho.ui.stoic.QuoteCard
-import com.hiago.desempenho.ui.stoic.ReviewSheet
-import com.hiago.desempenho.data.ReviewKind
 import com.hiago.desempenho.data.Stoic
 import com.hiago.desempenho.ui.components.rememberHaptics
 import com.hiago.desempenho.ui.components.shortDate
@@ -114,7 +110,6 @@ private sealed interface Sheet {
     data class Value(val item: Item) : Sheet
     data class Note(val item: Item) : Sheet
     data object Diary : Sheet
-    data class StoicReview(val kind: ReviewKind) : Sheet
 }
 
 /**
@@ -132,7 +127,6 @@ fun TodayScreen(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
-    onControl: (() -> Unit)? = null,
     /** Cartão da leitura (meta do dia e cronômetro); null = não mostra. */
     readingCard: (@Composable () -> Unit)? = null,
     /** Cartão do Corpo (água, sono e jejum); null = não mostra. */
@@ -147,13 +141,9 @@ fun TodayScreen(
     studyCard: (@Composable () -> Unit)? = null,
     /** Primeiros passos e dicas de quem acabou de começar; null = não mostra. */
     intro: (@Composable () -> Unit)? = null,
-    /** Horário de acordar e de dormir, em minutos do dia (Ajustes › Horários do dia). */
-    routine: Pair<Int, Int> = (6 * 60 + 30) to (23 * 60),
     /** "Só o que falta": esconde frase, feitos, o que não é para hoje e os gastos. */
     onlyMissing: Boolean = false,
     onOnlyMissing: (Boolean) -> Unit = {},
-    /** Abre a rotina da manhã guiada. */
-    onMorning: () -> Unit = {},
     /** De onde vem a frase do dia. */
     quoteMix: com.hiago.desempenho.data.DailyQuote.Mix = com.hiago.desempenho.data.DailyQuote.Mix.Both,
     /** Mostra uma vez a dica de arrastar para marcar ou pular. */
@@ -172,7 +162,7 @@ fun TodayScreen(
     val haptics = rememberHaptics()
 
     val visible = state.items.filter { it.createdDay <= day || state.entry(it.id, day) != null }
-    val scheduled = visible.filter { Logic.isScheduled(it, day) || state.entry(it.id, day) != null }
+    val scheduled = visible.filter { Logic.isDue(it, state.byDay(it.id), day) }
     val off = visible - scheduled.toSet()
     fun handled(i: Item) = Logic.isHandled(i, state.entry(i.id, day))
     val doneCount = scheduled.count(::handled)
@@ -242,19 +232,12 @@ fun TodayScreen(
     val minute = rememberMinute()
     val nextActions = if (day != state.today) emptyList() else NextAction.pick(
         minute = minute,
-        wake = routine.first,
-        sleep = routine.second,
-        // revisões fora de Hoje: a próxima ação não sugere mais a manhã nem a noite
-        morningDone = true,
-        eveningDone = true,
         pending = scheduled.filter { !handled(it) }.map { NextAction.Pending(it, state.entry(it.id, day)?.takeIf { e -> !e.skipped }?.value) },
         tasks = state.tasks,
         today = state.today,
     )
     fun act(a: NextAction.Action) {
         when (a.kind) {
-            NextAction.Kind.Morning -> onMorning()
-            NextAction.Kind.Evening -> sheet = Sheet.StoicReview(ReviewKind.Evening)
             NextAction.Kind.Task -> state.task(a.taskId)?.let { vm.toggleTask(it) }
             else -> state.items.firstOrNull { it.id == a.itemId }?.let { i ->
                 when (i.type) {
@@ -383,7 +366,7 @@ fun TodayScreen(
         val done = scheduled.filter { handled(it) && it.id !in lingering }
         if (hideExtras) {
             val hidden = listOfNotNull(
-                "frase e revisões",
+                "frase do dia",
                 done.size.takeIf { it > 0 }?.let { if (it == 1) "1 feito" else "$it feitos" },
                 off.size.takeIf { it > 0 }?.let { "$it fora de hoje" },
                 "gastos do dia",
@@ -426,7 +409,6 @@ fun TodayScreen(
                     QuoteCard(q, Stoic.virtueOf(state.today), state.isFavorite(q.id), onToggle = { vm.toggleFavorite(q.id) })
                 }
             }
-            // As revisões da manhã e da noite saíram de Hoje; continuam no Diário.
             if (tasksCard != null) item(key = "tarefas") { tasksCard() }
             if (focusCard != null) item(key = "foco") { focusCard() }
             if (mindCard != null) item(key = "mente") { mindCard() }
@@ -436,8 +418,12 @@ fun TodayScreen(
         }
         if (!hideExtras) item(key = "gastos") {
             DayMoney(
-                spent = state.money.filter { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) }.sumOf { it.amount },
-                count = state.money.count { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) },
+                // o limite do dia já desconta as contas fixas: elas e os aportes aparecem à parte
+                spent = state.money.filter { it.day == day && MoneyMetrics.isVariable(it) }.sumOf { it.amount },
+                count = state.money.count { it.day == day && MoneyMetrics.isVariable(it) },
+                apart = state.money.filter {
+                    it.day == day && !MoneyMetrics.isVariable(it) && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment)
+                }.sumOf { it.amount },
                 limit = MoneyMetrics.dailyLimit(state.moneyCategories, state.recurring, day),
                 onAdd = { moneySheet = true },
             )
@@ -494,26 +480,6 @@ fun TodayScreen(
             note = state.entry(s.item.id, day)?.note.orEmpty(),
             onSave = { vm.setEntryNote(s.item, day, it) },
             onDismiss = { sheet = null },
-        )
-        is Sheet.StoicReview -> ReviewSheet(
-            day = state.today,
-            kind = s.kind,
-            initial = state.review(state.today, s.kind),
-            morning = state.review(state.today, ReviewKind.Morning),
-            onSave = vm::saveReview,
-            onControl = onControl,
-            onDismiss = { sheet = null },
-            digest = if (s.kind != ReviewKind.Evening) null else DayDigest.of(
-                day = state.today,
-                scheduled = state.items.filter {
-                    it.createdDay <= state.today && (Logic.isScheduled(it, state.today) || state.entry(it.id, state.today) != null)
-                },
-                entries = state.entries,
-                tasks = state.tasks,
-                pomodoros = state.pomodoros,
-                spent = state.money.filter { it.day == state.today && it.kind == MoneyKind.Expense }.sumOf { it.amount },
-            ),
-            onTomorrow = { title -> vm.saveTask(Task(title = title, dueDay = state.today + 1, createdDay = state.today)) },
         )
         Sheet.Diary -> DayNoteSheet(
             note = state.notes[day] ?: DayNote(day),
@@ -720,7 +686,7 @@ private fun CollapsibleHeader(text: String, open: Boolean, onToggle: () -> Unit)
 /** Sequência de registro (acima de tudo) e o resumo do dia. */
 /** "Gastos do dia" no fim da lista: total do dia contra o limite diário e o atalho para lançar. */
 @Composable
-private fun DayMoney(spent: Double, count: Int, limit: Double?, onAdd: () -> Unit) {
+private fun DayMoney(spent: Double, count: Int, apart: Double, limit: Double?, onAdd: () -> Unit) {
     val colors = DesempenhoTheme.colors
     AppCard(modifier = Modifier.padding(top = 12.dp).clickable(onClick = onAdd), padding = 0) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -733,7 +699,7 @@ private fun DayMoney(spent: Double, count: Int, limit: Double?, onAdd: () -> Uni
                         count == 0 -> "Nada lançado"
                         limit != null -> fmtMoney(spent) + " de " + fmtMoney(limit)
                         else -> fmtMoney(spent) + if (count == 1) " · 1 lançamento" else " · $count lançamentos"
-                    },
+                    } + if (apart > 0) " · ${fmtMoney(apart)} em contas fixas e aportes" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (limit != null && spent > limit) colors.worse else colors.textSecondary,
                 )

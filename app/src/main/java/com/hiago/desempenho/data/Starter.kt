@@ -96,7 +96,6 @@ data class StartPlan(
     val wake: Int,
     val sleep: Int,
     val morning: Boolean,
-    val evening: Boolean,
     val pending: Boolean,
     val water: Boolean,
 )
