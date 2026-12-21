@@ -37,4 +37,16 @@ class MoneyMetricsTest {
     @Test fun semLancamentosNaoCriaMetricas() {
         assertTrue(MoneyMetrics.build(emptyList(), cats, rec, null, d(5)).items.isEmpty())
     }
+
+    @Test fun porDiaReservaContaFixaQueVaiVencer() {
+        val dez = java.time.YearMonth.of(2026, 12)
+        val antes = Money.summary(emptyList(), cats, dez, d(1), rec)
+        assertEquals(1240.0, antes.upcoming, 0.0001)
+        assertEquals(20.0, antes.perDay!!, 0.0001) // igual ao limite do dia em Hoje
+        val paga = listOf(MoneyEntry(id = 1, day = d(1), amount = 1240.0, categoryId = 1, recurringId = 1))
+        val depois = Money.summary(paga, cats, dez, d(1), rec)
+        assertEquals(0.0, depois.upcoming, 0.0001)
+        assertEquals(20.0, depois.perDay!!, 0.0001)
+        assertTrue(!MoneyMetrics.isVariable(paga[0]))
+    }
 }

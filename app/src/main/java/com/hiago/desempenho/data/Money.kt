@@ -70,10 +70,12 @@ object Money {
         val pace: Double,
         /** Dias que ainda faltam, contando hoje (0 para meses passados). */
         val daysLeft: Int,
+        /** Contas fixas do mês que ainda não foram lançadas (já reservadas em [perDay]). */
+        val upcoming: Double = 0.0,
     ) {
         val left: Double? get() = budget?.let { it - spent }
-        /** "Dá para gastar por dia": o que sobra dividido pelos dias restantes. */
-        val perDay: Double? get() = left?.let { if (daysLeft > 0) maxOf(0.0, it) / daysLeft else null }
+        /** "Dá para gastar por dia": o que sobra, menos as contas fixas a vencer, dividido pelos dias restantes. */
+        val perDay: Double? get() = left?.let { if (daysLeft > 0) maxOf(0.0, it - upcoming) / daysLeft else null }
         val usedShare: Double? get() = budget?.let { if (it > 0) spent / it else null }
         /** Fração poupada da renda: (entradas − gastos) / entradas. Aporte conta como poupado. */
         val savedShare: Double? get() = if (income > 0) (income - expenses) / income else null
@@ -89,7 +91,7 @@ object Money {
         fun installmentShareOf(expected: Double?): Double? = incomeBase(expected)?.let { installments / it }
     }
 
-    fun summary(entries: List<MoneyEntry>, categories: List<MoneyCategory>, m: YearMonth, today: Long): MonthSummary {
+    fun summary(entries: List<MoneyEntry>, categories: List<MoneyCategory>, m: YearMonth, today: Long, recurring: List<Recurring> = emptyList()): MonthSummary {
         val list = inMonth(entries, m)
         val a = first(m)
         val b = last(m)
@@ -109,8 +111,16 @@ object Money {
             installments = list.filter { it.kind == MoneyKind.Expense && it.isInstallment }.sumOf { it.amount },
             pace = pace,
             daysLeft = left,
+            upcoming = if (m == month(today)) upcomingFixed(recurring, entries, today) else 0.0,
         )
     }
+
+    /** Saídas fixas deste mês ainda não lançadas (a vencer ou atrasadas), inclusive aportes fixos. */
+    fun upcomingFixed(recurring: List<Recurring>, entries: List<MoneyEntry>, today: Long): Double =
+        recurring.filter { it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment }.filter {
+            val s = recurringState(it, entries, today)
+            s == RecurringState.Upcoming || s == RecurringState.Late
+        }.sumOf { it.amount }
 
     /** Categoria mais usada nos últimos 60 dias (vem marcada na folha Novo gasto). */
     fun mostUsed(entries: List<MoneyEntry>, today: Long): Long? =

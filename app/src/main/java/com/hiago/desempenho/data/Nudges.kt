@@ -17,8 +17,7 @@ object Nudges {
         val byItem = entries.groupBy { it.itemId }.mapValues { (_, l) -> l.associateBy { it.day } }
         return items.filter { item ->
             val byDay = byItem[item.id].orEmpty()
-            !item.archived && item.createdDay <= day && Logic.isScheduled(item, day) && !Logic.isHandled(item, byDay[day]) &&
-                !(item.frequency == Frequency.TimesPerWeek && item.timesPerWeek > 0 && Logic.timesThisWeek(item, byDay, day) >= item.timesPerWeek)
+            !item.archived && item.createdDay <= day && Logic.isDue(item, byDay, day) && !Logic.isHandled(item, byDay[day])
         }.sortedBy { it.position }
     }
 

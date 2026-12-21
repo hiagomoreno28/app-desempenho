@@ -75,7 +75,7 @@ object WeekPanel {
         val range = from..to
         val logged = entries.values.flatMap { it.keys }.filter { it in range }.toSet()
         val done = logged.mapNotNull { d ->
-            val sched = items.filter { it.createdDay <= d && (Logic.isScheduled(it, d) || entries[it.id]?.get(d) != null) }
+            val sched = items.filter { it.createdDay <= d && Logic.isDue(it, entries[it.id].orEmpty(), d) }
             if (sched.isEmpty()) null else d to sched.count { Logic.isHandled(it, entries[it.id]?.get(d)) && entries[it.id]?.get(d)?.skipped != true }.toDouble() / sched.size
         }.toMap()
         return Input(

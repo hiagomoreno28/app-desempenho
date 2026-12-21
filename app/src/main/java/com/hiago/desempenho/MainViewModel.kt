@@ -202,7 +202,7 @@ data class AppState(
 
     /** Fração dos itens programados no dia que já foram resolvidos (anéis da faixa da semana). */
     fun dayProgress(day: Long): Float {
-        val due = items.filter { it.createdDay <= day && Logic.isScheduled(it, day) }
+        val due = items.filter { it.createdDay <= day && Logic.isDue(it, byDay(it.id), day) }
         if (due.isEmpty()) return if (day in daysWithEntries) 1f else 0f
         return due.count { Logic.isHandled(it, entry(it.id, day)) }.toFloat() / due.size
     }
@@ -453,7 +453,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun put(itemId: Long, day: Long, value: Double?, skipped: Boolean, keepNote: Boolean = true): Entry? {
         if (MoneyMetrics.isVirtual(itemId)) return null // métricas do Dinheiro vêm dos lançamentos
         val prev = dao.entry(itemId, day)
-        val note = if (keepNote) prev?.note else null
+        // corrigir um registro do Forja o torna manual: a próxima leitura não desfaz
+        val note = if (Forja.isFromForja(prev)) Forja.MANUAL else if (keepNote) prev?.note else null
         if (value == null && !skipped && note.isNullOrBlank()) {
             dao.deleteEntry(itemId, day)
         } else {
@@ -1082,7 +1083,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return item
     }
 
-    /** Horários do dia (acordar e dormir): a rotina da manhã acompanha a hora de acordar. */
+    /** Horários do dia (acordar e dormir): o lembrete da manhã acompanha a hora de acordar. */
     fun setRoutine(wake: Int, sleep: Int) {
         val old = prefs.routine.value.first
         prefs.setRoutine(wake, sleep)

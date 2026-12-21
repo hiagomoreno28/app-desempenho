@@ -104,7 +104,7 @@ fun MoneyScreen(
     val todayMonth = Money.month(state.today)
     var monthCode by rememberSaveable { mutableIntStateOf(Money.code(todayMonth)) }
     val month = YearMonth.of(monthCode / 100, monthCode % 100)
-    val summary = Money.summary(state.money, state.moneyCategories, month, state.today)
+    val summary = Money.summary(state.money, state.moneyCategories, month, state.today, state.recurring)
     val inMonth = Money.inMonth(state.money, month)
     val byCat = Money.byCategory(inMonth)
     var sheet by remember { mutableStateOf<MoneyEntry?>(null) }
@@ -384,7 +384,7 @@ private fun BudgetCard(s: Money.MonthSummary, isCurrent: Boolean, onSetBudget: (
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (left >= 0) "Sobram ${fmtMoney(left)} no mês" else "Passou ${fmtMoney(-left)} do orçamento",
+            if (left >= 0) "Sobram ${fmtMoney(left)} no mês" + (if (s.upcoming > 0) ", com ${fmtMoney(s.upcoming)} de contas fixas a vencer" else "") else "Passou ${fmtMoney(-left)} do orçamento",
             style = MaterialTheme.typography.bodyMedium,
             color = if (left >= 0) MaterialTheme.colorScheme.onSurface else colors.worse,
         )

@@ -90,4 +90,16 @@ class LogicTest {
         assertEquals(2, colorIndexFromArgb(0xFF8A5CD6))
         assertEquals(0, colorIndexFromArgb(0xFF123456))
     }
+
+    @Test fun vezesPorSemanaDescansaDepoisDaMeta() {
+        val seg = LocalDate.of(2026, 12, 7).toEpochDay()
+        val item = habit.copy(frequency = Frequency.TimesPerWeek, timesPerWeek = 2, createdDay = 0)
+        val done = yes(seg, seg + 2)
+        assertTrue(Logic.isDue(item, done, seg + 1)) // fez 1 de 2
+        assertTrue(Logic.isDue(item, done, seg + 2)) // o dia em que bateu a meta conta
+        assertFalse(Logic.isDue(item, done, seg + 3))
+        assertTrue(Logic.isDue(item, done + yes(seg + 4), seg + 4)) // fez a mais: aparece como feito
+        assertTrue(Logic.isDue(item, done, seg + 7)) // semana nova
+        assertTrue(Logic.isDue(habit, emptyMap(), seg + 3))
+    }
 }

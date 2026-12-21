@@ -162,7 +162,7 @@ fun TodayScreen(
     val haptics = rememberHaptics()
 
     val visible = state.items.filter { it.createdDay <= day || state.entry(it.id, day) != null }
-    val scheduled = visible.filter { Logic.isScheduled(it, day) || state.entry(it.id, day) != null }
+    val scheduled = visible.filter { Logic.isDue(it, state.byDay(it.id), day) }
     val off = visible - scheduled.toSet()
     fun handled(i: Item) = Logic.isHandled(i, state.entry(i.id, day))
     val doneCount = scheduled.count(::handled)
@@ -418,8 +418,12 @@ fun TodayScreen(
         }
         if (!hideExtras) item(key = "gastos") {
             DayMoney(
-                spent = state.money.filter { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) }.sumOf { it.amount },
-                count = state.money.count { it.day == day && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment) },
+                // o limite do dia já desconta as contas fixas: elas e os aportes aparecem à parte
+                spent = state.money.filter { it.day == day && MoneyMetrics.isVariable(it) }.sumOf { it.amount },
+                count = state.money.count { it.day == day && MoneyMetrics.isVariable(it) },
+                apart = state.money.filter {
+                    it.day == day && !MoneyMetrics.isVariable(it) && (it.kind == MoneyKind.Expense || it.kind == MoneyKind.Investment)
+                }.sumOf { it.amount },
                 limit = MoneyMetrics.dailyLimit(state.moneyCategories, state.recurring, day),
                 onAdd = { moneySheet = true },
             )
@@ -682,7 +686,7 @@ private fun CollapsibleHeader(text: String, open: Boolean, onToggle: () -> Unit)
 /** Sequência de registro (acima de tudo) e o resumo do dia. */
 /** "Gastos do dia" no fim da lista: total do dia contra o limite diário e o atalho para lançar. */
 @Composable
-private fun DayMoney(spent: Double, count: Int, limit: Double?, onAdd: () -> Unit) {
+private fun DayMoney(spent: Double, count: Int, apart: Double, limit: Double?, onAdd: () -> Unit) {
     val colors = DesempenhoTheme.colors
     AppCard(modifier = Modifier.padding(top = 12.dp).clickable(onClick = onAdd), padding = 0) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -695,7 +699,7 @@ private fun DayMoney(spent: Double, count: Int, limit: Double?, onAdd: () -> Uni
                         count == 0 -> "Nada lançado"
                         limit != null -> fmtMoney(spent) + " de " + fmtMoney(limit)
                         else -> fmtMoney(spent) + if (count == 1) " · 1 lançamento" else " · $count lançamentos"
-                    },
+                    } + if (apart > 0) " · ${fmtMoney(apart)} em contas fixas e aportes" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (limit != null && spent > limit) colors.worse else colors.textSecondary,
                 )
