@@ -76,6 +76,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- Botões dos lembretes ("Feito", "+1 copo") -->
+        <receiver android:name=".QuickLogReceiver" android:exported="false" />
+
         <!-- Fotos de progresso tiradas pela câmera: o arquivo temporário é entregue por aqui. -->
         <provider
             android:name="androidx.core.content.FileProvider"

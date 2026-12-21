@@ -13,11 +13,17 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
 import com.hiago.desempenho.data.Body
 import com.hiago.desempenho.data.Fast
+import com.hiago.desempenho.data.Item
+import com.hiago.desempenho.data.Logic
 import com.hiago.desempenho.data.Nudges
 import com.hiago.desempenho.data.Plan
+import com.hiago.desempenho.data.QuickLog
 import com.hiago.desempenho.data.Slots
+import com.hiago.desempenho.data.WaterDay
+import com.hiago.desempenho.data.record
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +53,11 @@ object Reminders {
     const val BUDGET = "orcamento"
     const val BACKUP = "backup"
     private const val EXTRA_KIND = "tipo"
+    private const val EXTRA_DAY = "dia"
+    private const val EXTRA_ITEM = "item"
+    private const val EXTRA_ITEMS = "itens"
+    /** No toque da notificação: qual lembrete abriu o app (a tela certa sai daqui). */
+    const val EXTRA_OPEN = "abrir"
 
     private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; SLOTS -> 110; BILLS -> 111; BUDGET -> 112; BACKUP -> 113; else -> 103 }
 
@@ -161,11 +172,92 @@ object Reminders {
         }
     }
 
-    fun notify(context: Context, kind: String, title: String, text: String) {
+    /** Lembrete de água, com o botão que soma um copo. [update] = refaz a notificação depois do botão. */
+    suspend fun remindWater(context: Context, day: Long, update: Boolean = false) {
+        val app = context.applicationContext as DesempenhoApp
+        val goals = app.prefs.bodyGoals.value
+        val drank = app.db.dao().waterOn(day)?.ml ?: 0
+        // meta batida: não incomoda
+        if (goals.waterMl in 1..drank) {
+            if (update) dismiss(context, WATER)
+            return
+        }
+        val text = when {
+            goals.waterMl > 0 -> "${Body.water(drank)} de ${Body.water(goals.waterMl)} hoje."
+            update -> "${Body.water(drank)} hoje."
+            else -> "Um copo agora?"
+        }
+        val cup = action(context, "+1 copo (${Body.water(goals.cupMl)})", WATER, day)
+        notify(context, WATER, "Hora de beber água 💧", text, listOf(cup), update)
+    }
+
+    /** Lembrete de itens que faltam, com um botão para registrar cada um (até 3). */
+    fun remindItems(context: Context, kind: String, items: List<Item>, day: Long, update: Boolean = false) {
+        if (items.isEmpty()) {
+            if (update) dismiss(context, kind)
+            return
+        }
+        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        val title = when (kind) {
+            MORNING -> "Bom dia ☀️ Hábitos da manhã"
+            SLOTS -> if (items.size == 1) "Hora de ${items[0].name} ⏰" else "Hora de ${items.size} itens ⏰"
+            else -> if (items.size == 1) "Falta 1 item hoje ✅" else "Faltam ${items.size} itens hoje ✅"
+        }
+        val text = if (kind != SLOTS) Nudges.names(items) else items.joinToString(" · ") { i ->
+            i.name + (Slots.current(Slots.parse(i.slots), now)?.let { " até " + Slots.hhmm(it.end) } ?: "")
+        }
+        val ids = items.map { it.id }.toLongArray()
+        val buttons = QuickLog.buttons(items).map { (i, label) -> action(context, label, kind, day, i.id, ids) }
+        notify(context, kind, title, text, buttons, update)
+    }
+
+    private fun action(context: Context, label: String, kind: String, day: Long, item: Long = 0, items: LongArray = longArrayOf()): NotificationCompat.Action {
+        // a action diferencia os botões: sem isso o Android usaria o mesmo PendingIntent para todos
+        val i = Intent(context, QuickLogReceiver::class.java).setAction("registrar.$kind.$item")
+            .putExtra(EXTRA_KIND, kind).putExtra(EXTRA_DAY, day).putExtra(EXTRA_ITEM, item).putExtra(EXTRA_ITEMS, items)
+        val tap = PendingIntent.getBroadcast(context, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Action.Builder(0, label, tap).build()
+    }
+
+    private fun dismiss(context: Context, kind: String) = NotificationManagerCompat.from(context).cancel(codeOf(kind))
+
+    /** Registra o que o botão pede e atualiza a notificação com o que ainda falta. */
+    internal suspend fun quickLog(context: Context, intent: Intent) {
+        val app = context.applicationContext as DesempenhoApp
+        val dao = app.db.dao()
+        val kind = kindOf(intent) ?: return
+        val day = intent.getLongExtra(EXTRA_DAY, -1L).takeIf { it >= 0 } ?: return
+        if (kind == WATER) {
+            // o copo é de agora, mesmo que a notificação tenha ficado de ontem
+            val today = LocalDate.now().toEpochDay()
+            app.db.withTransaction {
+                val ml = (dao.waterOn(today)?.ml ?: 0) + app.prefs.bodyGoals.value.cupMl
+                dao.upsertWater(WaterDay(today, ml.coerceAtMost(20_000)))
+            }
+            remindWater(context, today, update = true)
+            return
+        }
+        val id = intent.getLongExtra(EXTRA_ITEM, 0)
+        app.db.withTransaction {
+            val item = dao.allItemsOnce().firstOrNull { it.id == id }
+            val value = item?.let(QuickLog::value)
+            // já registrado pelo app: não sobrescreve
+            if (item != null && value != null && !Logic.isHandled(item, dao.entry(id, day))) dao.record(id, day, value, false)
+        }
+        val shown = intent.getLongArrayExtra(EXTRA_ITEMS)?.toSet().orEmpty()
+        val left = Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), day).filter { it.id in shown }
+        remindItems(context, kind, left, day, update = true)
+        com.hiago.desempenho.widget.PlacarWidget.refresh(context)
+    }
+
+    fun notify(
+        context: Context, kind: String, title: String, text: String,
+        actions: List<NotificationCompat.Action> = emptyList(), update: Boolean = false,
+    ) {
         if (!canNotify(context)) return
         // silêncio da noite (o fim do pomodoro avisa sempre: a pessoa está acordada usando)
         val prefs = (context.applicationContext as DesempenhoApp).prefs
-        if (kind != FOCUS && prefs.quiet.value) {
+        if (kind != FOCUS && !update && prefs.quiet.value) {
             val (wake, sleep) = prefs.routine.value
             val now = java.time.LocalTime.now()
             if (Nudges.quiet(now.hour * 60 + now.minute, sleep, wake)) return
@@ -173,7 +265,8 @@ object Reminders {
         ensureChannel(context)
         val open = PendingIntent.getActivity(
             context, codeOf(kind),
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_OPEN, kind),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(context, CHANNEL)
@@ -182,6 +275,8 @@ object Reminders {
             .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(update)
+            .apply { actions.forEach { addAction(it) } }
             .build()
         try {
             NotificationManagerCompat.from(context).notify(codeOf(kind), n)
@@ -235,15 +330,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val result = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        val goal = app.prefs.bodyGoals.value
-                        val drank = app.db.dao().waterOn(LocalDate.now().toEpochDay())?.ml ?: 0
-                        // meta batida: não incomoda
-                        if (goal.waterMl <= 0 || drank < goal.waterMl) {
-                            Reminders.notify(
-                                context, Reminders.WATER, "Hora de beber água 💧",
-                                if (goal.waterMl > 0) "${Body.water(drank)} de ${Body.water(goal.waterMl)} hoje." else "Um copo agora?",
-                            )
-                        }
+                        Reminders.remindWater(context, LocalDate.now().toEpochDay())
                         Reminders.scheduleWater(context)
                     } finally {
                         result.finish()
@@ -260,17 +347,11 @@ class ReminderReceiver : BroadcastReceiver() {
                         when (kind) {
                             Reminders.HABITS -> {
                                 val pending = Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), today)
-                                if (pending.isNotEmpty()) {
-                                    Reminders.notify(
-                                        context, kind,
-                                        if (pending.size == 1) "Falta 1 item hoje ✅" else "Faltam ${pending.size} itens hoje ✅",
-                                        Nudges.names(pending),
-                                    )
-                                }
+                                Reminders.remindItems(context, kind, pending, today)
                             }
                             Reminders.MORNING -> {
                                 val pending = Nudges.morningItems(Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), today))
-                                if (pending.isNotEmpty()) Reminders.notify(context, kind, "Bom dia ☀️ Hábitos da manhã", Nudges.names(pending))
+                                Reminders.remindItems(context, kind, pending, today)
                             }
                             else -> if (!Nudges.readToday(dao.allSessionsOnce(), today)) {
                                 Reminders.notify(context, kind, "Hora de ler 📖", "Algumas páginas antes de dormir?")
@@ -291,15 +372,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         val now = java.time.LocalTime.now()
                         val pending = Nudges.pendingHabits(dao.allItemsOnce(), dao.allEntriesOnce(), today)
                         val due = Slots.startingNow(pending, now.hour * 60 + now.minute)
-                        if (due.isNotEmpty()) {
-                            Reminders.notify(
-                                context, Reminders.SLOTS,
-                                if (due.size == 1) "Hora de ${due.first().name} ⏰" else "Hora de ${due.size} itens ⏰",
-                                due.joinToString(" · ") { i ->
-                                    i.name + (Slots.current(Slots.parse(i.slots), now.hour * 60 + now.minute)?.let { " até " + Slots.hhmm(it.end) } ?: "")
-                                },
-                            )
-                        }
+                        Reminders.remindItems(context, Reminders.SLOTS, due, today)
                         Reminders.scheduleSlots(context)
                     } finally {
                         result.finish()
@@ -353,6 +426,20 @@ class ReminderReceiver : BroadcastReceiver() {
                         result.finish()
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Botões dos lembretes: registra sem abrir o app. */
+class QuickLogReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val result = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Reminders.quickLog(context.applicationContext, intent)
+            } finally {
+                result.finish()
             }
         }
     }

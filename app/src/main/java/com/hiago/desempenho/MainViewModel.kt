@@ -22,7 +22,9 @@ import com.hiago.desempenho.data.MoneyKind
 import com.hiago.desempenho.data.MoneyMetrics
 import com.hiago.desempenho.data.Forja
 import com.hiago.desempenho.data.ForjaReader
+import com.hiago.desempenho.data.QuickLog
 import com.hiago.desempenho.data.Recurring
+import com.hiago.desempenho.data.record
 import com.hiago.desempenho.data.WealthSnapshot
 import com.hiago.desempenho.data.MoneyAccount
 import com.hiago.desempenho.data.AccountBalance
@@ -450,19 +452,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- registro ----------
 
-    /** Grava (ou apaga, se vazio) o registro e devolve o anterior, para o Desfazer. */
-    private suspend fun put(itemId: Long, day: Long, value: Double?, skipped: Boolean, keepNote: Boolean = true): Entry? {
-        if (MoneyMetrics.isVirtual(itemId)) return null // métricas do Dinheiro vêm dos lançamentos
-        val prev = dao.entry(itemId, day)
-        // corrigir um registro do Forja o torna manual: a próxima leitura não desfaz
-        val note = if (Forja.isFromForja(prev)) Forja.MANUAL else if (keepNote) prev?.note else null
-        if (value == null && !skipped && note.isNullOrBlank()) {
-            dao.deleteEntry(itemId, day)
-        } else {
-            dao.upsertEntry(Entry(itemId, day, value, skipped, note))
-        }
-        return prev
-    }
+    private suspend fun put(itemId: Long, day: Long, value: Double?, skipped: Boolean): Entry? = dao.record(itemId, day, value, skipped)
 
     /** Volta o registro ao que era antes (Desfazer). */
     fun restore(itemId: Long, day: Long, previous: Entry?) {
@@ -501,14 +491,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deslizar para a direita: Sim/não marca feito; contador aplica a meta do dia. */
     fun quickComplete(item: Item, day: Long, onPrev: (Entry?) -> Unit = {}) {
-        when (item.type) {
-            ItemType.YesNo -> setDone(item, day, true, onPrev)
-            ItemType.Counter -> {
-                val g = item.goal?.let { if (item.goalWeekly) it / 7.0 else it } ?: item.step
-                setValue(item, day, item.shortcutValues.firstOrNull { it >= g } ?: g, onPrev)
-            }
-            else -> {}
-        }
+        QuickLog.value(item)?.let { setValue(item, day, it, onPrev) }
     }
 
     fun setEntryNote(item: Item, day: Long, note: String) {
