@@ -379,7 +379,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.setDailyReminders(
             prefs.dailyReminders.value.copy(
                 morning = plan.morning, morningAt = (plan.wake + 30) % 1440,
-                habits = plan.pending, review = plan.evening,
+                habits = plan.pending,
             ),
         )
         prefs.setBodyReminders(prefs.bodyReminders.value.copy(water = plan.water))
@@ -796,15 +796,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (state.value.isFavorite(quoteId)) dao.deleteFavorite(quoteId)
             else dao.upsertFavorite(FavoriteQuote(quoteId, today.value))
-        }
-    }
-
-    /** Salva a revisão (vazia = apaga). */
-    fun saveReview(r: Review) {
-        if (locked()) return
-        viewModelScope.launch {
-            if (r.isEmpty) dao.deleteReview(r.day, r.kind)
-            else dao.upsertReview(r.copy(savedAt = System.currentTimeMillis()))
         }
     }
 

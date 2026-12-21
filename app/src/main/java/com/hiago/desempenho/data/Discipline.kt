@@ -4,7 +4,7 @@ import kotlin.math.roundToInt
 
 /**
  * Placar de disciplina da semana (segunda a domingo), de 0 a 100: média ponderada de
- * hábitos cumpridos (40), treinos do Forja (25), revisões feitas (20) e orçamento (15).
+ * hábitos cumpridos (50), treinos do Forja (30) e orçamento (20).
  * Parte sem dado (sem academia, sem orçamento) sai da conta e o peso se redistribui.
  */
 object Discipline {
@@ -35,7 +35,6 @@ object Discipline {
     fun week(
         items: List<Item>,
         entries: Map<Long, Map<Long, Entry>>,
-        reviews: List<Review>,
         budgetShare: Double?,
         start: Long,
         today: Long,
@@ -47,18 +46,15 @@ object Discipline {
         val shares = real.mapNotNull { itemShare(it, entries[it.id].orEmpty(), start, end) }
         if (shares.isNotEmpty()) {
             val v = shares.average()
-            parts += Part("Hábitos cumpridos", v, 40, "${(v * 100).roundToInt()}%")
+            parts += Part("Hábitos cumpridos", v, 50, "${(v * 100).roundToInt()}%")
         }
         Forja.autoLinks(real).gym?.let { id -> real.firstOrNull { it.id == id } }?.let { gym ->
             val byDay = entries[gym.id].orEmpty()
             val done = (start..end).count { Logic.isDone(gym, byDay[it]) }
             val target = if (gym.frequency == Frequency.TimesPerWeek && gym.timesPerWeek > 0) gym.timesPerWeek else 4
-            parts += Part("Treinos", minOf(1.0, done.toDouble() / target), 25, "$done de $target")
+            parts += Part("Treinos", minOf(1.0, done.toDouble() / target), 30, "$done de $target")
         }
-        val elapsed = (end - start + 1).toInt()
-        val made = reviews.count { it.day in start..end }
-        parts += Part("Revisões feitas", made.toDouble() / (elapsed * 2), 20, "$made de ${elapsed * 2}")
-        budgetShare?.let { parts += Part("Orçamento", it, 15, if (it >= 1.0) "dentro" else "acima do ritmo") }
+        budgetShare?.let { parts += Part("Orçamento", it, 20, if (it >= 1.0) "dentro" else "acima do ritmo") }
         return Week(start, score(parts), parts)
     }
 

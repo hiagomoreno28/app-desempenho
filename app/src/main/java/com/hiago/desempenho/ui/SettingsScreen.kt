@@ -138,7 +138,7 @@ fun SettingsScreen(
                     TimeStepper("Acordo", wake, { wake = it })
                     TimeStepper("Durmo", sleep, { sleep = it })
                     Text(
-                        "Usados na próxima ação, na rotina da manhã e no silêncio dos lembretes.",
+                        "Usados no lembrete da manhã e no silêncio da noite.",
                         style = MaterialTheme.typography.bodySmall,
                         color = DesempenhoTheme.colors.textSecondary,
                     )
@@ -149,12 +149,12 @@ fun SettingsScreen(
         )
     }
 
-    val activeReminders = listOf(daily.morning, daily.habits, daily.review, daily.reading, body.water, body.sleep, body.fastEnd).count { it }
+    val activeReminders = listOf(daily.morning, daily.habits, daily.reading, body.water, body.sleep, body.fastEnd).count { it }
     val late = hasData && (last == null || today - last!! > BACKUP_LATE_DAYS)
     val entries = buildList {
         add(SettingEntry("Rotina", Icons.Rounded.Notifications, "Lembretes",
             if (activeReminders == 0) "Nenhum ligado" else "$activeReminders ligados" + if (daily.morning) " · manhã ${Body.clock(daily.morningAt)}" else "",
-            "notificação aviso água sono jejum leitura revisão assinatura silêncio", onReminders))
+            "notificação aviso água sono jejum leitura assinatura silêncio", onReminders))
         add(SettingEntry("Rotina", Icons.Rounded.Schedule, "Horários do dia",
             "Acordo ${Body.clock(routine.first)} · durmo ${Body.clock(routine.second)}", "acordar dormir rotina manhã noite", { routineOpen = true }))
         add(SettingEntry("Organização", Icons.Rounded.Category, "Áreas e itens", "Criar, editar, cores, reordenar e arquivar", "hábito meta área cor", onAreasItems))

@@ -10,7 +10,8 @@ enum class ReviewKind { Morning, Evening }
 enum class ObstacleOutcome(val label: String) { Won("Venci"), Partly("Em parte"), Gave("Cedi") }
 
 /**
- * Revisão estoica do dia. Manhã: intenção, obstáculo previsto e resposta planejada.
+ * Revisão estoica do dia. Saiu das telas em 21/12/2026: o que já foi escrito continua no banco,
+ * no backup, na busca do Diário e no relatório. Manhã: intenção, obstáculo previsto e resposta planejada.
  * Noite: as três perguntas de Sêneca (o que fiz bem, onde errei, o que faltou) e como foi o obstáculo.
  */
 @Entity(tableName = "stoic_reviews", primaryKeys = ["day", "kind"])

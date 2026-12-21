@@ -88,7 +88,6 @@ fun OnboardingScreen(onFinish: (Start, StartPlan?) -> Unit) {
     var wake by rememberSaveable { mutableIntStateOf(6 * 60 + 30) }
     var sleep by rememberSaveable { mutableIntStateOf(23 * 60) }
     var morning by rememberSaveable { mutableStateOf(true) }
-    var evening by rememberSaveable { mutableStateOf(true) }
     var pending by rememberSaveable { mutableStateOf(true) }
     var water by rememberSaveable { mutableStateOf(false) }
     val start = Start.entries[choice]
@@ -101,13 +100,13 @@ fun OnboardingScreen(onFinish: (Start, StartPlan?) -> Unit) {
         waiting = null
     }
     fun finish(p: StartPlan) {
-        val wants = p.morning || p.evening || p.pending || p.water
+        val wants = p.morning || p.pending || p.water
         if (wants && Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(context)) {
             waiting = p
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else onFinish(start, p)
     }
-    fun plan() = StartPlan(if (start == Start.Sugestoes) picked else emptyMap(), wake, sleep, morning, evening, pending, water)
+    fun plan() = StartPlan(if (start == Start.Sugestoes) picked else emptyMap(), wake, sleep, morning, pending, water)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
@@ -124,7 +123,7 @@ fun OnboardingScreen(onFinish: (Start, StartPlan?) -> Unit) {
                     3 -> Habits(picked) { picked = it }
                     else -> Routine(
                         wake, { wake = it }, sleep, { sleep = it },
-                        morning, { morning = it }, evening, { evening = it }, pending, { pending = it }, water, { water = it },
+                        morning, { morning = it }, pending, { pending = it }, water, { water = it },
                         summary = if (start == Start.Sugestoes) "${picked.size} áreas, ${Starter.count(picked)} hábitos" else null,
                     )
                 }
@@ -272,7 +271,7 @@ private fun ColumnScope.Habits(picked: Map<String, Set<String>>, onChange: (Map<
 @Composable
 private fun ColumnScope.Routine(
     wake: Int, onWake: (Int) -> Unit, sleep: Int, onSleep: (Int) -> Unit,
-    morning: Boolean, onMorning: (Boolean) -> Unit, evening: Boolean, onEvening: (Boolean) -> Unit,
+    morning: Boolean, onMorning: (Boolean) -> Unit,
     pending: Boolean, onPending: (Boolean) -> Unit, water: Boolean, onWater: (Boolean) -> Unit,
     summary: String?,
 ) {
@@ -280,16 +279,15 @@ private fun ColumnScope.Routine(
     AppCard {
         TimeStepper("Acordo", wake, onWake)
         TimeStepper("Durmo", sleep, onSleep)
-        Text("Usado na próxima ação e para não avisar de madrugada.", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+        Text("Usado nos lembretes e para não avisar de madrugada.", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
     }
     Text("Lembretes", style = MaterialTheme.typography.labelMedium, color = DesempenhoTheme.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
     AppCard(padding = 4) {
-        SwitchLine("Rotina da manhã", "Frase, hábitos e intenção · ${Body.clock(wake + 30)}", morning, onMorning)
+        SwitchLine("Hábitos da manhã", "Só se faltar algum · ${Body.clock(wake + 30)}", morning, onMorning)
         SwitchLine("Itens pendentes", "Só se faltar algo · 20:00", pending, onPending)
-        SwitchLine("Revisão da noite", "Já vem pré-preenchida · 21:30", evening, onEvening)
         SwitchLine("Beber água", "A cada 2 h, das 9h às 21h", water, onWater)
     }
-    val count = listOf(morning, pending, evening, water).count { it }
+    val count = listOf(morning, pending, water).count { it }
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(

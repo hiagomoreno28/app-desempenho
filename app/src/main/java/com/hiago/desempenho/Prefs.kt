@@ -313,14 +313,12 @@ class Prefs(context: Context) {
     fun countItemChoice(kind: com.hiago.desempenho.data.Counting.Kind): Long? = sp.getLong("conta_${kind.key}", -1L).takeIf { it >= 0 }
     fun setCountItemChoice(kind: com.hiago.desempenho.data.Counting.Kind, itemId: Long?) { sp.edit().putLong("conta_${kind.key}", itemId ?: 0L).apply() }
 
-    /** Lembretes de hábitos pendentes, revisão da noite e leitura. */
+    /** Lembretes de hábitos da manhã, hábitos pendentes e leitura. */
     private val _dailyReminders = MutableStateFlow(
         com.hiago.desempenho.data.DailyReminders().let { d ->
             com.hiago.desempenho.data.DailyReminders(
                 habits = sp.getBoolean("lembrete_habitos", d.habits),
                 habitsAt = sp.getInt("lembrete_habitos_hora", d.habitsAt),
-                review = sp.getBoolean("lembrete_revisao", d.review),
-                reviewAt = sp.getInt("lembrete_revisao_hora", d.reviewAt),
                 reading = sp.getBoolean("lembrete_leitura", d.reading),
                 readingAt = sp.getInt("lembrete_leitura_hora", d.readingAt),
                 morning = sp.getBoolean("lembrete_manha", d.morning),
@@ -332,7 +330,6 @@ class Prefs(context: Context) {
 
     fun setDailyReminders(r: com.hiago.desempenho.data.DailyReminders) {
         sp.edit().putBoolean("lembrete_habitos", r.habits).putInt("lembrete_habitos_hora", r.habitsAt)
-            .putBoolean("lembrete_revisao", r.review).putInt("lembrete_revisao_hora", r.reviewAt)
             .putBoolean("lembrete_leitura", r.reading).putInt("lembrete_leitura_hora", r.readingAt)
             .putBoolean("lembrete_manha", r.morning).putInt("lembrete_manha_hora", r.morningAt).apply()
         _dailyReminders.value = r

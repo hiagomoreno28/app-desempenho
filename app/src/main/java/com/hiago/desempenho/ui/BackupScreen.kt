@@ -113,7 +113,7 @@ fun BackupScreen(vm: MainViewModel, prefs: Prefs, onBack: () -> Unit, state: App
                         state.items.size to "itens",
                         state.money.size to "lançamentos",
                         state.books.size to "livros",
-                        state.reviews.size to "revisões",
+                        state.tasks.size to "tarefas",
                         state.pomodoros.size to "pomodoros",
                     )
                     stats.chunked(3).forEach { row ->

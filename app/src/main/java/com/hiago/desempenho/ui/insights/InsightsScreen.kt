@@ -125,7 +125,7 @@ fun InsightsScreen(
     val weeks = remember(state, budget) {
         (7 downTo 0).map { k ->
             val start = thisWeek - 7L * k
-            Discipline.week(state.items, state.entries, state.reviews, if (k == 0) budget else null, start, state.today)
+            Discipline.week(state.items, state.entries, if (k == 0) budget else null, start, state.today)
         }
     }
     var weekly by remember { mutableStateOf<WeeklyReview?>(null) }

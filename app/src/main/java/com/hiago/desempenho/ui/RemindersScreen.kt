@@ -99,14 +99,11 @@ fun RemindersScreen(prefs: Prefs, vm: MainViewModel, onBack: () -> Unit) {
 
             SectionHeader("Dia")
             AppCard(padding = 12) {
-                Toggle("Rotina da manhã", "Frase do dia, hábitos da manhã e intenção", daily.morning) { on -> turn(on) { vm.setDailyReminders(daily.copy(morning = on)) } }
+                Toggle("Hábitos da manhã", "Só se faltar algum da manhã", daily.morning) { on -> turn(on) { vm.setDailyReminders(daily.copy(morning = on)) } }
                 if (daily.morning) TimeStepper("Avisar às", daily.morningAt, { vm.setDailyReminders(daily.copy(morningAt = it)) })
                 Divider()
                 Toggle("Itens pendentes", "Só se faltar algo no dia", daily.habits) { on -> turn(on) { vm.setDailyReminders(daily.copy(habits = on)) } }
                 if (daily.habits) TimeStepper("Avisar às", daily.habitsAt, { vm.setDailyReminders(daily.copy(habitsAt = it)) })
-                Divider()
-                Toggle("Revisão da noite", "Se ainda não foi feita", daily.review) { on -> turn(on) { vm.setDailyReminders(daily.copy(review = on)) } }
-                if (daily.review) TimeStepper("Avisar às", daily.reviewAt, { vm.setDailyReminders(daily.copy(reviewAt = it)) })
                 Divider()
                 Toggle("Hora de desacelerar", "Telas de lado antes de dormir", body.sleep) { on -> turn(on) { vm.setBodyReminders(body.copy(sleep = on)) } }
                 if (body.sleep) TimeStepper("Avisar às", body.sleepAt, { vm.setBodyReminders(body.copy(sleepAt = it)) })

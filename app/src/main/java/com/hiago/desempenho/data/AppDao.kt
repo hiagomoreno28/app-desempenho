@@ -265,12 +265,6 @@ interface AppDao {
     @Query("SELECT * FROM stoic_reviews ORDER BY day DESC, kind")
     fun reviews(): Flow<List<Review>>
 
-    @Upsert
-    suspend fun upsertReview(r: Review)
-
-    @Query("DELETE FROM stoic_reviews WHERE day = :day AND kind = :kind")
-    suspend fun deleteReview(day: Long, kind: ReviewKind)
-
     @Query("SELECT * FROM stoic_favorites ORDER BY savedDay DESC")
     fun favorites(): Flow<List<FavoriteQuote>>
 
