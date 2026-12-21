@@ -1,6 +1,7 @@
 package com.hiago.desempenho
 
 import android.content.Context
+import com.hiago.desempenho.data.BackupSettings
 import com.hiago.desempenho.data.BodyGoals
 import com.hiago.desempenho.data.BodyReminders
 import com.hiago.desempenho.data.ReadingGoals
@@ -10,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Preferências simples (tema etc.), guardadas em SharedPreferences. */
-class Prefs(context: Context) {
+class Prefs(private val context: Context) {
     private val sp = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
 
     private val _theme = MutableStateFlow(
@@ -124,7 +125,7 @@ class Prefs(context: Context) {
     val accountsSeeded: Boolean get() = sp.getBoolean("caixinhas_ok", false)
     fun setAccountsSeeded() { sp.edit().putBoolean("caixinhas_ok", true).apply() }
 
-    /** Data de nascimento (epochDay) para o memento mori; fica só no celular. null = não informada. */
+    /** Data de nascimento (epochDay) para o memento mori; só sai do celular no backup. null = não informada. */
     private val _birth = MutableStateFlow(sp.getLong("nascimento", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE })
     val birth: StateFlow<Long?> = _birth.asStateFlow()
 
@@ -140,6 +141,60 @@ class Prefs(context: Context) {
     fun setLastBackup(day: Long) {
         sp.edit().putLong("ultimo_backup", day).apply()
         _lastBackup.value = day
+    }
+
+    /** Arquivo (uri) onde o backup é salvo sozinho todo dia; null = desligado. */
+    private val _autoBackup = MutableStateFlow(sp.getString("backup_auto", null))
+    val autoBackup: StateFlow<String?> = _autoBackup.asStateFlow()
+    fun setAutoBackup(uri: String?) { sp.edit().putString("backup_auto", uri).apply(); _autoBackup.value = uri }
+
+    /** O último backup automático não conseguiu salvar. */
+    private val _autoBackupFailed = MutableStateFlow(sp.getBoolean("backup_auto_falhou", false))
+    val autoBackupFailed: StateFlow<Boolean> = _autoBackupFailed.asStateFlow()
+    fun setAutoBackupFailed(v: Boolean) { sp.edit().putBoolean("backup_auto_falhou", v).apply(); _autoBackupFailed.value = v }
+
+    /** As fotos de progresso vão no backup (desligado até a pessoa pedir). */
+    private val _backupPhotos = MutableStateFlow(sp.getBoolean("backup_fotos", false))
+    val backupPhotos: StateFlow<Boolean> = _backupPhotos.asStateFlow()
+    fun setBackupPhotos(v: Boolean) { sp.edit().putBoolean("backup_fotos", v).apply(); _backupPhotos.value = v }
+
+    /** Ajustes que vão no backup, com as chaves de [BackupSettings]. */
+    fun exportSettings(): Map<String, Any> =
+        sp.all.mapNotNull { (k, v) -> if (v != null && BackupSettings.accepts(k)) k to v else null }.toMap()
+
+    /**
+     * Troca os ajustes pelos do backup. Com null (backup antigo), só limpa as escolhas de item, que
+     * apontariam para o item errado.
+     */
+    fun importSettings(settings: Map<String, Any>?) {
+        sp.edit().apply {
+            sp.all.keys.filter { if (settings == null) BackupSettings.isItemChoice(it) else BackupSettings.accepts(it) }.forEach { remove(it) }
+            settings?.forEach { (k, v) ->
+                when (v) {
+                    is String -> putString(k, v)
+                    is Boolean -> putBoolean(k, v)
+                    is Int -> putInt(k, v)
+                    is Long -> putLong(k, v)
+                    is Float -> putFloat(k, v)
+                }
+            }
+        }.apply()
+        val saved = Prefs(context)
+        _theme.value = saved.theme.value
+        _accent.value = saved.accent.value
+        _groupByArea.value = saved.groupByArea.value
+        _shelfSpines.value = saved.shelfSpines.value
+        _onlyMissing.value = saved.onlyMissing.value
+        _quoteMix.value = saved.quoteMix.value
+        _routine.value = saved.routine.value
+        _quiet.value = saved.quiet.value
+        _subsReminder.value = saved.subsReminder.value
+        _moneyAlerts.value = saved.moneyAlerts.value
+        _birth.value = saved.birth.value
+        _moneyGoals.value = saved.moneyGoals.value
+        _dailyReminders.value = saved.dailyReminders.value
+        _bodyReminders.value = saved.bodyReminders.value
+        _bodyOnToday.value = saved.bodyOnToday.value
     }
 
     /** Metas do mês no Dinheiro: fração da renda a poupar, valor de aporte e limite de parcelados sobre a renda. */

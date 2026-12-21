@@ -75,6 +75,8 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     // instala os perfis de inicialização que vêm com o Compose: o app abre e rola mais rápido
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // backup automático uma vez por dia
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     // widget "Placar do dia" na tela inicial
     implementation("androidx.glance:glance-appwidget:1.1.1")
 

@@ -11,5 +11,6 @@ class DesempenhoApp : Application() {
         super.onCreate()
         // garante os lembretes agendados (app recém-instalado ou alarmes perdidos)
         Reminders.rescheduleAll(this)
+        AutoBackup.schedule(this)
     }
 }
