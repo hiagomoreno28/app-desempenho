@@ -435,6 +435,9 @@ interface AppDao {
     @Query("SELECT * FROM body_photos ORDER BY day DESC, id DESC")
     fun photos(): Flow<List<BodyPhoto>>
 
+    @Query("SELECT * FROM body_photos")
+    suspend fun allPhotosOnce(): List<BodyPhoto>
+
     @Insert
     suspend fun insertPhoto(p: BodyPhoto): Long
 

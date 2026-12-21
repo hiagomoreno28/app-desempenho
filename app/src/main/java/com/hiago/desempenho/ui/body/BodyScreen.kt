@@ -394,7 +394,7 @@ private fun PhotosCard(
             }
         }
         Text(
-            if (comparing) "Escolha duas fotos para ver lado a lado." else "Ficam só neste celular: não vão para a galeria nem para o backup.",
+            if (comparing) "Escolha duas fotos para ver lado a lado." else "Ficam só neste celular, fora da galeria. No backup, só se você ligar em Ajustes.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary,
         )

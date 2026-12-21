@@ -81,7 +81,7 @@ class BodyTest {
         assertEquals(listOf(16, 18), back.fasts.map { it.goalHours })
         assertEquals(c.bodyGoals, back.bodyGoals)
         assertTrue(back.hasBody)
-        assertTrue(back.photos.isEmpty()) // fotos ficam só no celular
+        assertEquals(listOf("x.jpg"), back.photos.map { it.file }) // só chegam aqui se a pessoa ligar as fotos no backup
     }
 
     @Test fun backupAntigoSemCorpo() {

@@ -45,9 +45,10 @@ object Reminders {
     const val SLOTS = "horarios"
     const val BILLS = "contas"
     const val BUDGET = "orcamento"
+    const val BACKUP = "backup"
     private const val EXTRA_KIND = "tipo"
 
-    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; SLOTS -> 110; BILLS -> 111; BUDGET -> 112; else -> 103 }
+    private fun codeOf(kind: String) = when (kind) { WATER -> 101; SLEEP -> 102; FOCUS -> 104; SUBS -> 105; HABITS -> 106; REVIEW -> 107; READING -> 108; MORNING -> 109; SLOTS -> 110; BILLS -> 111; BUDGET -> 112; BACKUP -> 113; else -> 103 }
 
     fun canNotify(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||

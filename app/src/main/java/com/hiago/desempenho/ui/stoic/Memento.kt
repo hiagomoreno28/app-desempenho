@@ -96,7 +96,7 @@ private fun BirthForm(birth: Long?, onSave: (Long?) -> Unit) {
     AppCard {
         Text("Memento mori", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Lembrar que o tempo é finito ajuda a usar bem o de hoje. Informe sua data de nascimento para ver a grade de semanas. Ela fica só neste celular.",
+            "Lembrar que o tempo é finito ajuda a usar bem o de hoje. Informe sua data de nascimento para ver a grade de semanas. Ela fica neste celular e no seu backup.",
             style = MaterialTheme.typography.bodySmall,
             color = DesempenhoTheme.colors.textSecondary,
         )

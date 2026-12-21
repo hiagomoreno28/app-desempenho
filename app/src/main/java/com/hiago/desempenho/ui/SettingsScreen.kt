@@ -162,7 +162,7 @@ fun SettingsScreen(
         add(SettingEntry("Privacidade e dados", Icons.Rounded.Lock, "Bloqueio com digital ou PIN",
             if (lockHash != null) "Ligado · pede ao abrir e depois de 1 min fora do app" else "Desligado",
             "senha pin digital biometria privacidade bloquear", { lockOpen = true }))
-        add(SettingEntry("Privacidade e dados", Icons.Rounded.SaveAlt, "Backup e dados", backupText(last, today), "exportar restaurar importar exemplo json", onBackup, warn = late))
+        add(SettingEntry("Privacidade e dados", Icons.Rounded.SaveAlt, "Backup e dados", backupText(last, today), "exportar restaurar importar automático fotos exemplo json", onBackup, warn = late))
         add(SettingEntry("Privacidade e dados", Icons.Rounded.FitnessCenter,
             when {
                 forja != null -> "Forja conectado"

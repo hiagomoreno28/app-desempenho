@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.hiago.desempenho.data.Area
 import com.hiago.desempenho.data.Backup
+import com.hiago.desempenho.data.BackupFile
 import com.hiago.desempenho.data.Defaults
 import com.hiago.desempenho.data.Sample
 import com.hiago.desempenho.data.DayNote
@@ -1529,59 +1530,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun exportTo(uri: Uri) {
         viewModelScope.launch {
             try {
-                val content = Backup.Content(
-                    dao.allAreasOnce(), dao.allItemsOnce(), dao.allEntriesOnce(), dao.allDayNotesOnce(),
-                    moneyCategories = dao.allMoneyCategoriesOnce(),
-                    money = dao.allMoneyEntriesOnce(),
-                    recurring = dao.allRecurringOnce(),
-                    wealth = dao.allWealthOnce(),
-                    accounts = dao.allAccountsOnce(),
-                    balances = dao.allBalancesOnce(),
-                    reviews = dao.allReviewsOnce(),
-                    favorites = dao.allFavoritesOnce(),
-                    control = dao.allControlOnce(),
-                    weekly = dao.allWeeklyOnce(),
-                    books = dao.allBooksOnce(),
-                    sessions = dao.allSessionsOnce(),
-                    bookNotes = dao.allBookNotesOnce(),
-                    readingGoals = prefs.readingGoals.value,
-                    water = dao.allWaterOnce(),
-                    sleep = dao.allSleepOnce(),
-                    fasts = dao.allFastsOnce(),
-                    bodyGoals = prefs.bodyGoals.value,
-                    moods = dao.allMoodsOnce(),
-                    gratitude = dao.allGratitudeOnce(),
-                    breath = dao.allBreathOnce(),
-                    projects = dao.allProjectsOnce(),
-                    tasks = dao.allTasksOnce(),
-                    pomodoros = dao.allPomodorosOnce(),
-                    weekPlans = dao.allWeekPlansOnce(),
-                    decks = dao.allDecksOnce(),
-                    cards = dao.allCardsOnce(),
-                    courses = dao.allCoursesOnce(),
-                    studySessions = dao.allStudySessionsOnce(),
-                    languages = dao.allLanguageEntriesOnce(),
-                    wishes = dao.allWishesOnce(),
-                    subscriptions = dao.allSubscriptionsOnce(),
-                    areaGoals = dao.allAreaGoalsOnce(),
-                    workouts = dao.allWorkoutsOnce(),
-                    workoutSets = dao.allWorkoutSetsOnce(),
-                    measures = dao.allMeasuresOnce(),
-                    practices = dao.allPracticesOnce(),
-                )
-                val json = Backup.toJson(content, LocalDate.now())
-                withContext(Dispatchers.IO) {
-                    val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?: error("não foi possível abrir o arquivo")
-                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                }
-                prefs.setLastBackup(LocalDate.now().toEpochDay())
+                AutoBackup.save(getApplication(), uri)
                 _message.value = "Backup salvo."
             } catch (e: Exception) {
                 _message.value = "Não deu para salvar o backup: ${e.message}"
             }
         }
     }
+
+    /** Liga o backup diário no arquivo escolhido; o primeiro já é salvo agora. */
+    fun turnOnAutoBackup(uri: Uri) {
+        viewModelScope.launch {
+            _message.value = try {
+                AutoBackup.turnOn(getApplication(), uri)
+                "Pronto. O backup foi salvo e se repete todo dia."
+            } catch (e: Exception) {
+                "Não deu para salvar nesse lugar. Escolha outro. (${e.message})"
+            }
+        }
+    }
+
+    fun turnOffAutoBackup() = AutoBackup.turnOff(getApplication())
+
+    /** Fotos do backup lido, à espera da confirmação. */
+    private val stagedPhotos get() = java.io.File(getApplication<Application>().cacheDir, "restaurar")
 
     /** Backup lido e ainda não aplicado: a tela mostra o resumo antes de restaurar. */
     private val _pendingImport = MutableStateFlow<Backup.Content?>(null)
@@ -1594,7 +1566,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val text = withContext(Dispatchers.IO) {
                     val input = getApplication<Application>().contentResolver.openInputStream(uri)
                         ?: error("não foi possível abrir o arquivo")
-                    input.use { it.readBytes().toString(Charsets.UTF_8) }
+                    stagedPhotos.deleteRecursively()
+                    input.use { BackupFile.read(it, stagedPhotos) }
                 }
                 _pendingImport.value = withContext(Dispatchers.Default) { Backup.fromJson(text) }
             } catch (e: IllegalArgumentException) {
@@ -1605,7 +1578,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun cancelImport() { _pendingImport.value = null }
+    fun cancelImport() {
+        _pendingImport.value = null
+        viewModelScope.launch(Dispatchers.IO) { stagedPhotos.deleteRecursively() }
+    }
+
+    /** Junta as fotos do backup às do app (nenhuma é apagada) e devolve as que ainda não estavam registradas. */
+    private suspend fun restorePhotos(c: Backup.Content): List<BodyPhoto> = withContext(Dispatchers.IO) {
+        val known = dao.allPhotosOnce().map { it.file }.toSet()
+        val new = c.photos.filter { it.file !in known }.filter { p ->
+            val from = java.io.File(stagedPhotos, p.file)
+            val to = BodyPhotos.file(getApplication(), p.file)
+            if (from.isFile && !to.exists()) from.copyTo(to)
+            to.isFile
+        }
+        stagedPhotos.deleteRecursively()
+        new
+    }
 
     /** Substitui todos os dados pelos do backup lido. */
     fun confirmImport() {
@@ -1614,6 +1603,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         demo.value = null
         viewModelScope.launch {
             try {
+                val photos = restorePhotos(c)
                 db.withTransaction {
                     dao.deleteAllEntries()
                     dao.deleteAllItems()
@@ -1724,11 +1714,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dao.deleteAllPractices()
                         dao.insertPractices(c.practices)
                     }
+                    photos.forEach { dao.insertPhoto(it.copy(id = 0)) }
                 }
                 c.bodyGoals?.let(prefs::setBodyGoals)
                 if (c.hasBody) Reminders.scheduleFast(getApplication(), dao.runningFast())
                 c.readingGoals?.let(prefs::setReadingGoals)
                 if (c.hasReading) prefs.setReadingTimer(null)
+                // o foco em andamento e as escolhas "onde conta" apontam para itens que foram trocados
+                prefs.setFocusTimer(null)
+                prefs.importSettings(c.settings)
+                Reminders.rescheduleAll(getApplication())
                 prefs.setOnboarded()
                 _message.value = "Backup restaurado: ${c.items.size} itens, ${c.days} dias com registro."
             } catch (e: Exception) {

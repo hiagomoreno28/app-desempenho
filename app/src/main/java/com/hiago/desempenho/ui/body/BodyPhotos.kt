@@ -17,7 +17,7 @@ import java.util.UUID
 
 /**
  * Fotos de progresso: copiadas para a pasta "fotos" do app, reduzidas para no máximo 1600 px
- * e já giradas conforme a câmera. Ficam só no celular: não vão para galeria, nuvem nem backup.
+ * e já giradas conforme a câmera. Não vão para a galeria; no backup, só se a pessoa ligar.
  */
 object BodyPhotos {
     private const val MAX_SIDE = 1600

@@ -53,7 +53,10 @@ import java.time.LocalDate
  *   "goals": [ { "area": 1, "title": "Estudar 20 h em dezembro", "item": 4, "target": 20, "unit": "h",
  *                "start": "2026-12-01", "end": "2026-12-31", "manual": 0, "done": null } ]
  *
- * As fotos de progresso ficam só no celular e não entram no backup.
+ *   "settings": { "acorda": 390, "tema": "Dark", "conta_leitura": 4 }   (chaves em [BackupSettings])
+ *
+ * As fotos de progresso só entram se a pessoa ligar: "body.photos" lista { "day", "file", "note" } e as
+ * imagens vão ao lado, na pasta "fotos" do .zip (ver [BackupFile]).
  *
  * Também lê o backup do painel web (Painel da Vida, "app": "painel-vida", ver [Painel]) e a versão 1 (só hábitos com a lista "done"), do app Hábitos antigo ("app": "habitos")
  * e da primeira versão do Desempenho.
@@ -88,7 +91,7 @@ object Backup {
         val fasts: List<Fast> = emptyList(),
         /** null = backup sem a parte do Corpo. */
         val bodyGoals: BodyGoals? = null,
-        /** Só para a tela (as fotos não vão no backup). */
+        /** No backup, só quando a pessoa liga as fotos. */
         val photos: List<BodyPhoto> = emptyList(),
         val moods: List<MoodLog> = emptyList(),
         val gratitude: List<Gratitude> = emptyList(),
@@ -109,6 +112,8 @@ object Backup {
         val workoutSets: List<WorkoutSet> = emptyList(),
         val measures: List<BodyMeasure> = emptyList(),
         val practices: List<StoicPractice> = emptyList(),
+        /** Ajustes do app (ver [BackupSettings]); null = backup sem ajustes. */
+        val settings: Map<String, Any>? = null,
     ) {
         val hasTrain: Boolean get() = workouts.isNotEmpty() || measures.isNotEmpty()
         val hasPractices: Boolean get() = practices.isNotEmpty()
@@ -302,6 +307,7 @@ object Backup {
             .put("plan", planJson(content))
             .put("goals", goalsJson(content))
             .put("train", trainJson(content))
+            .also { root -> content.settings?.let { s -> root.put("settings", JSONObject(s.filterKeys(BackupSettings::accepts))) } }
             .put("practices", JSONArray().also { a ->
                 content.practices.sortedWith(compareBy({ it.day }, { it.id })).forEach { p ->
                     a.put(JSONObject().put("day", LocalDate.ofEpochDay(p.day).toString()).put("exercise", p.exercise).put("note", p.note))
@@ -326,6 +332,11 @@ object Backup {
             fasts.put(JSONObject().put("start", f.startAt).put("end", f.endAt ?: JSONObject.NULL).put("goalHours", f.goalHours))
         }
         val body = JSONObject().put("water", water).put("sleep", sleep).put("fasts", fasts)
+        if (content.photos.isNotEmpty()) {
+            val photos = JSONArray()
+            content.photos.sortedBy { it.id }.forEach { photos.put(JSONObject().put("day", day(it.day)).put("file", it.file).put("note", it.note)) }
+            body.put("photos", photos)
+        }
         content.bodyGoals?.let { g ->
             body.put(
                 "goals",
@@ -746,7 +757,7 @@ object Backup {
         return h * 60 + m
     }
 
-    private class BodyPart(val water: List<WaterDay>, val sleep: List<SleepLog>, val fasts: List<Fast>, val goals: BodyGoals?)
+    private class BodyPart(val water: List<WaterDay>, val sleep: List<SleepLog>, val fasts: List<Fast>, val goals: BodyGoals?, val photos: List<BodyPhoto>)
 
     private fun readBody(root: JSONObject): BodyPart {
         val b = root.optJSONObject("body") ?: JSONObject()
@@ -786,7 +797,14 @@ object Backup {
                 fastHours = g.optInt("fastHours", d.fastHours).coerceIn(0, 168),
             )
         }
-        return BodyPart(water.distinctBy { it.day }, sleep.distinctBy { it.day }, fixed, goals)
+        val photos = mutableListOf<BodyPhoto>()
+        val pArr = barr("photos")
+        for (i in 0 until pArr.length()) {
+            val o = pArr.getJSONObject(i)
+            val file = o.optString("file")
+            if (BackupFile.isPhotoName(file)) photos += BodyPhoto(id = (i + 1).toLong(), day = parseDay(o.optString("day")), file = file, note = o.optString("note"))
+        }
+        return BodyPart(water.distinctBy { it.day }, sleep.distinctBy { it.day }, fixed, goals, photos.distinctBy { it.file })
     }
 
     /** Lê um backup. Os ids são renumerados a partir de 1. Lança IllegalArgumentException com uma frase para a pessoa. */
@@ -1130,7 +1148,8 @@ object Backup {
             decks = study.decks, cards = study.cards, courses = study.courses, studySessions = study.sessions, languages = study.languages,
             wishes = wishes, subscriptions = subscriptions,
             areaGoals = readGoals(root, areaIds, itemIds),
-            workouts = train.workouts, workoutSets = train.sets, measures = train.measures, practices = train.practices,
+            workouts = train.workouts, workoutSets = train.sets, measures = train.measures, practices = train.practices, photos = body.photos,
+            settings = root.optJSONObject("settings")?.let { BackupSettings.read(it, areaIds, itemIds) },
         )
     }
 

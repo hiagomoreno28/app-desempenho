@@ -40,7 +40,7 @@ data class Fast(
 }
 
 /**
- * Foto de progresso. O arquivo fica só no celular (pasta "fotos" do app) e não vai no backup.
+ * Foto de progresso. O arquivo fica na pasta "fotos" do app; no backup, só se a pessoa ligar.
  * [file] é o nome do arquivo dentro dessa pasta.
  */
 @Entity(tableName = "body_photos")
