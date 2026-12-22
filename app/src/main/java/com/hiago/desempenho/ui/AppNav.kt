@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
+import com.hiago.desempenho.Reminders
 import com.hiago.desempenho.data.BookStatus
 import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.Item
@@ -134,7 +135,7 @@ private object Route {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppNav(vm: MainViewModel, prefs: Prefs) {
+fun AppNav(vm: MainViewModel, prefs: Prefs, reminder: String? = null, onOpened: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val firstSteps by prefs.firstSteps.collectAsStateWithLifecycle()
     val tip by prefs.tip.collectAsStateWithLifecycle()
@@ -152,6 +153,24 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
     val snackbar = remember { SnackbarHostState() }
     fun push(r: String) { stack = stack + r }
     fun pop() { stack = stack.dropLast(1) }
+
+    // veio de um lembrete: abre a tela do assunto dele
+    LaunchedEffect(reminder) {
+        if (reminder == null) return@LaunchedEffect
+        val screen = when (reminder) {
+            Reminders.WATER, Reminders.SLEEP, Reminders.FAST -> Route.BODY
+            Reminders.FOCUS -> Route.POMODORO
+            Reminders.BACKUP -> Route.BACKUP
+            else -> null
+        }
+        stack = listOfNotNull(screen)
+        when (reminder) {
+            Reminders.HABITS, Reminders.MORNING, Reminders.SLOTS -> tab = Tab.Hoje
+            Reminders.SUBS, Reminders.BILLS, Reminders.BUDGET -> tab = Tab.Dinheiro
+            Reminders.READING -> { mindSection = MindSection.Leitura; readingTab = ReadingTab.Resumo; tab = Tab.Diario }
+        }
+        onOpened()
+    }
 
     BackHandler(enabled = route != Route.NONE) { pop() }
     BackHandler(enabled = route == Route.NONE && tab != Tab.Hoje) { tab = Tab.Hoje }

@@ -1,5 +1,6 @@
 package com.hiago.desempenho
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -29,10 +30,16 @@ class MainActivity : FragmentActivity() {
     private val vm: MainViewModel by viewModels()
     private val prefs get() = (application as DesempenhoApp).prefs
     private val locked = mutableStateOf(false)
+    /** Lembrete tocado, à espera de a tela dele abrir (depois do PIN, se houver). */
+    private val opened = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // reaberto pela lista de recentes, o Android repete o intent antigo: aí não vale
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) opened.value = intent.getStringExtra(Reminders.EXTRA_OPEN)
+        addOnNewIntentListener { i -> i.getStringExtra(Reminders.EXTRA_OPEN)?.let { opened.value = it } }
         setContent {
             val theme by prefs.theme.collectAsStateWithLifecycle()
             val accent by prefs.accent.collectAsStateWithLifecycle()
@@ -47,7 +54,7 @@ class MainActivity : FragmentActivity() {
                         LockScreen(prefs, canBio, onBiometric = ::askBiometric, onUnlock = ::unlock)
                     }
                 } else {
-                    AppNav(vm, prefs)
+                    AppNav(vm, prefs, opened.value, onOpened = { opened.value = null })
                 }
             }
         }
