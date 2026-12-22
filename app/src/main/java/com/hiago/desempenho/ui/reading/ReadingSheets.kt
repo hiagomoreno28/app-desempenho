@@ -145,9 +145,10 @@ fun BookSheet(initial: Book, onSave: (Book) -> Unit, onDelete: ((Book) -> Unit)?
     ReadingSheet(if (isNew) "Novo livro" else "Editar livro", onDismiss) {
         LookupBox(
             initialQuery = initial.title,
-            onFail = { q ->
+            onFail = { q, guess ->
                 manual = true
-                if (title.isBlank() && BookLookup.codeOf(q) == BookLookup.Code.Text) title = q.trim()
+                if (guess != null) { title = guess.title; author = guess.author }
+                else if (title.isBlank() && BookLookup.codeOf(q) == BookLookup.Code.Text) title = q.trim()
             },
         ) { f ->
             title = f.title
@@ -549,7 +550,7 @@ internal fun BookPicker(books: List<Book>, selected: Long?, onSelect: (Long?) ->
 
 /** Campo de busca (título, autor ou ISBN) com a lista de resultados; tocar num resultado preenche o livro. */
 @Composable
-private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (BookLookup.Found) -> Unit) {
+private fun LookupBox(initialQuery: String, onFail: (String, BookLookup.Found?) -> Unit, onPick: (BookLookup.Found) -> Unit) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<BookLookup.Found>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -557,6 +558,7 @@ private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (B
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
+    var guess by remember { mutableStateOf<BookLookup.Found?>(null) }
     var unsure by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var scanIsbn by remember { mutableStateOf(false) }
@@ -567,6 +569,7 @@ private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (B
     fun go(spine: SpineText.Reading? = null) {
         if (query.isBlank() || loading) return
         unsure = false
+        guess = spine?.let { BookLookup.guessOf(it) }
         keyboard?.hide()
         loading = true
         error = null
@@ -574,14 +577,14 @@ private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (B
             try {
                 val r = withContext(Dispatchers.IO) {
                     if (spine == null) BookLookup.search(query)
-                    else BookLookup.searchSpine(spine).let { unsure = !it.sure; it.found }
+                    else BookLookup.searchSpine(spine).let { unsure = !it.sure; guess = it.guess; it.found }
                 }
                 results = r
-                if (r.isEmpty()) { error = BookLookup.emptyMessage(query); onFail(query) }
+                if (r.isEmpty()) { error = BookLookup.emptyMessage(query); onFail(query, guess) }
             } catch (e: Exception) {
                 results = null
                 error = "Não deu para buscar agora: sem internet ou as bases de livros não responderam. Tente de novo ou preencha os dados abaixo."
-                onFail(query)
+                onFail(query, guess)
             } finally {
                 loading = false
             }
@@ -642,7 +645,7 @@ private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (B
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (unsure) {
                 Text(
-                    "Não tenho certeza de qual é. Se não for nenhum destes, fotografe o ISBN atrás do livro.",
+                    "Não tenho certeza de qual é. Veja se é um destes.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -665,6 +668,7 @@ private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (B
                         Text(
                             listOfNotNull(
                                 f.author.takeIf { it.isNotBlank() },
+                                f.publisher.takeIf { it.isNotBlank() },
                                 f.pages.takeIf { it > 0 }?.let { "$it páginas" },
                             ).joinToString(" · ").ifEmpty { f.source },
                             style = MaterialTheme.typography.bodySmall,
@@ -673,6 +677,14 @@ private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (B
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+            guess?.let { g ->
+                OutlinedButton(
+                    onClick = { onPick(g); results = null; error = null },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text("Nenhum destes: usar \"${g.title}\"" + if (g.author.isNotBlank()) ", ${g.author}" else "")
                 }
             }
             Text(

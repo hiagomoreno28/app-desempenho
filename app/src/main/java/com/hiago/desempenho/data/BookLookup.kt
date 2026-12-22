@@ -24,6 +24,10 @@ object BookLookup {
         val language: String = "",
         /** Título original da obra, quando a edição mostrada tem outro ("A Game of Thrones"). */
         val original: String = "",
+        val publisher: String = "",
+        /** Obra no Open Library com edição em português ("/works/OL1W"; "" = não tem ou não se sabe). */
+        val work: String = "",
+        val editions: Int = 0,
     )
 
     /** Só os dígitos (e o X final do ISBN-10) de um código digitado como "ISBN 978-85-..." ou "978 85 ...". */
@@ -123,6 +127,28 @@ object BookLookup {
         return s
     }
 
+    /** Achou o título inteiro? Então tira o que só tem metade das palavras e é de outro autor ("Guerra Espiritual"). */
+    private fun trim(query: String, ranked: List<Found>): List<Found> {
+        val words = norm(query).split(" ").filter { it.isNotEmpty() && it !in stop }
+        val top = ranked.firstOrNull() ?: return ranked
+        fun hits(f: Found) = norm("${f.title} ${f.original} ${f.author}").split(" ").let { l -> words.count { it in l } }
+        if (words.size < 2 || hits(top) < words.size) return ranked
+        return ranked.filter { hits(it) * 2 > words.size || (it.author.isNotEmpty() && norm(it.author) == norm(top.author)) }
+    }
+
+    /** Sobrenome lido com até 2 letras erradas ("lartii" e "martin"): só vale para conferir um autor já achado. */
+    fun nearName(a: String, b: String): Boolean {
+        if (near(a, b)) return true
+        if (minOf(a.length, b.length) < 6) return false
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1).also { it[0] = i }
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (if (a[i - 1] == b[j - 1]) 0 else 1))
+            prev = cur
+        }
+        return prev[b.length] <= 2
+    }
+
     /** Palavras iguais ou com uma letra trocada, sobrando ou faltando ("lartin" e "martin"), a partir de 5 letras. */
     fun near(a: String, b: String): Boolean {
         if (a == b) return true
@@ -135,17 +161,19 @@ object BookLookup {
     /** Quanto o resultado combina com as palavras lidas na lombada. [sure] = título inteiro e autor aparecem nela. */
     data class Match(val points: Int, val sure: Boolean)
 
-    fun matchSpine(seen: List<String>, f: Found): Match {
+    fun matchSpine(seen: List<String>, f: Found, raw: String = ""): Match {
         val words = seen.flatMap { norm(it).split(" ") }.filter { it.isNotEmpty() && it !in stop }.distinct()
+        val publisher = norm(f.publisher).split(" ").firstOrNull { it.length >= 4 && it != "editora" }
+        val samePublisher = publisher != null && publisher in norm(raw).split(" ")
         fun of(title: String): Match {
             // sem o subtítulo: a lombada raramente traz ele inteiro
             val t = norm(title.substringBefore(":")).split(" ").filter { it.isNotEmpty() && it !in stop }.distinct()
             val hit = t.count { w -> words.any { near(it, w) } }
             val left = words.filter { w -> t.none { near(it, w) } }
-            val author = norm(f.author).split(" ").filter { it.length >= 3 }.count { a -> left.any { near(it, a) } }
+            val author = norm(f.author).split(" ").filter { it.length >= 3 }.count { a -> left.any { nearName(it, a) } }
             val whole = t.isNotEmpty() && hit == t.size
             val points = hit * 10 - (t.size - hit) * 4 + minOf(author, 2) * 12 + (if (whole) 10 else 0) +
-                (if (f.language == "pt") 4 else 0) + (if (f.cover.isNotEmpty()) 2 else 0) + (if (f.pages > 0) 1 else 0)
+                (if (f.language == "pt") 4 else 0) + (if (samePublisher) 8 else 0) + (if (f.cover.isNotEmpty()) 2 else 0) + (if (f.pages > 0) 1 else 0)
             return Match(points, whole && author > 0)
         }
         val a = of(f.title)
@@ -154,7 +182,18 @@ object BookLookup {
     }
 
     /** Resultado da foto da lombada: [sure] diz se o primeiro da lista é mesmo o livro. */
-    data class SpineResult(val found: List<Found>, val sure: Boolean)
+    data class SpineResult(val found: List<Found>, val sure: Boolean, val guess: Found? = null)
+
+    /** O livro só com o que foi lido na lombada; o autor é corrigido pelo de um resultado parecido. */
+    fun guessOf(spine: SpineText.Reading, found: List<Found> = emptyList()): Found? {
+        if (spine.title.isBlank()) return null
+        val seen = spine.words.map { norm(it) }
+        val known = found.firstOrNull { f ->
+            val names = norm(f.author).split(" ").filter { it.length >= 5 }
+            names.isNotEmpty() && names.last().let { last -> seen.any { nearName(it, last) } }
+        }
+        return Found(spine.title, known?.author ?: spine.author, 0, "", "", "lombada", "pt")
+    }
 
     /**
      * Busca pela foto da lombada: tenta as buscas de [spine] em ordem, junta tudo e ordena pelo que
@@ -180,16 +219,16 @@ object BookLookup {
             if (all.any { matchSpine(spine.words, it).sure }) break
         }
         if (!answered) error?.let { throw it }
-        val ranked = all.distinctBy { norm(it.title) + "|" + norm(it.author) + "|" + it.language }
-            .map { it to matchSpine(spine.words, it) }
+        val ranked = all.distinctBy { keyOf(it) }
+            .map { it to matchSpine(spine.words, it, spine.raw) }
             .filter { it.second.points > 0 }
             .sortedByDescending { it.second.points }
-        return SpineResult(ranked.take(8).map { it.first }, ranked.firstOrNull()?.second?.sure == true)
+        return SpineResult(ranked.take(8).map { it.first }, ranked.firstOrNull()?.second?.sure == true, guessOf(spine, all))
     }
 
     /** Junta resultados repetidos (mesmo título e autor) e ordena do mais parecido para o menos. */
     fun rank(query: String, found: List<Found>, limit: Int = 12): List<Found> =
-        found.distinctBy { norm(it.title) + "|" + norm(it.author) + "|" + it.language }
+        found.distinctBy { keyOf(it) }
             .withIndex()
             .sortedWith(compareByDescending<IndexedValue<Found>> { score(query, it.value) }.thenBy { it.index })
             .map { it.value }
@@ -216,8 +255,8 @@ object BookLookup {
     }
 
     fun openLibraryUrl(query: String): String {
-        val fields = "title,subtitle,author_name,number_of_pages_median,cover_i,isbn,language," +
-            "editions,editions.title,editions.subtitle,editions.cover_i,editions.isbn,editions.language"
+        val fields = "key,edition_count,title,subtitle,author_name,number_of_pages_median,cover_i,isbn,language," +
+            "editions,editions.title,editions.subtitle,editions.cover_i,editions.isbn,editions.language,editions.publisher"
         val isbn = isbnOf(query)
         return if (isbn != null) "https://openlibrary.org/search.json?isbn=$isbn&limit=12&fields=$fields"
         else "https://openlibrary.org/search.json?q=${enc(query.trim())}&limit=20&lang=pt&fields=$fields"
@@ -272,6 +311,9 @@ object BookLookup {
                 isbn = all.firstOrNull { it.length == 13 } ?: all.firstOrNull().orEmpty(),
                 cover = if (coverId > 0) "https://covers.openlibrary.org/b/id/$coverId-M.jpg" else "",
                 source = "Open Library",
+                publisher = ed?.optJSONArray("publisher")?.optString(0).orEmpty(),
+                work = d.optString("key").takeIf { it.startsWith("/works/") && hasPortuguese(d.optJSONArray("language")) }.orEmpty(),
+                editions = d.optInt("edition_count", 0),
                 language = (ed?.optJSONArray("language")?.takeIf { it.length() > 0 } ?: d.optJSONArray("language"))?.let { l ->
                     val codes = (0 until l.length()).map { l.optString(it) }
                     if ("por" in codes) "pt" else codes.firstOrNull()?.take(2).orEmpty()
@@ -279,6 +321,46 @@ object BookLookup {
             )
         }
     }
+
+    private fun hasPortuguese(langs: JSONArray?): Boolean =
+        langs != null && (0 until langs.length()).any { langs.optString(it) == "por" }
+
+    fun editionsUrl(work: String) = "https://openlibrary.org$work/editions.json?limit=300"
+
+    /**
+     * Edições em português de uma obra. A busca do Open Library escolhe uma edição só, muitas vezes
+     * em inglês ou de outra tradução; aqui vêm todas, com editora e páginas, as mais completas antes.
+     */
+    fun parseEditions(json: String, work: Found): List<Found> {
+        val entries = JSONObject(json).optJSONArray("entries") ?: return emptyList()
+        return (0 until entries.length()).mapNotNull { i ->
+            val e = entries.optJSONObject(i) ?: return@mapNotNull null
+            val langs = e.optJSONArray("languages") ?: return@mapNotNull null
+            if ((0 until langs.length()).none { langs.optJSONObject(it)?.optString("key") == "/languages/por" }) return@mapNotNull null
+            val title = e.optString("title").trim()
+            if (title.isEmpty()) return@mapNotNull null
+            val coverId = e.optJSONArray("covers")?.let { c -> (0 until c.length()).map { c.optLong(it) }.firstOrNull { it > 0 } } ?: 0
+            Found(
+                title = title,
+                original = work.original.ifEmpty { work.title }.takeIf { norm(it) != norm(title) }.orEmpty(),
+                author = work.author,
+                pages = e.optInt("number_of_pages", 0).coerceAtLeast(0),
+                isbn = e.optJSONArray("isbn_13")?.optString(0)?.takeIf { it.isNotEmpty() } ?: e.optJSONArray("isbn_10")?.optString(0).orEmpty(),
+                cover = if (coverId > 0) "https://covers.openlibrary.org/b/id/$coverId-M.jpg" else "",
+                source = "Open Library",
+                language = "pt",
+                publisher = e.optJSONArray("publishers")?.optString(0).orEmpty(),
+            )
+        }.sortedByDescending { (if (it.cover.isNotEmpty()) 2 else 0) + (if (it.pages > 0) 1 else 0) }
+    }
+
+    /** Põe na frente as edições em português das obras com mais edições (até 2 consultas; falha não atrapalha). */
+    private fun withPortuguese(found: List<Found>, fetch: (String) -> String): List<Found> =
+        found.filter { it.work.isNotEmpty() && it.editions > 1 }.sortedByDescending { it.editions }.take(2)
+            .flatMap { w -> try { parseEditions(fetch(editionsUrl(w.work)), w) } catch (e: Exception) { emptyList() } } + found
+
+    /** Repetido = mesmo título, autor, idioma e editora. */
+    private fun keyOf(f: Found) = listOf(norm(f.title), norm(f.author), f.language, norm(f.publisher)).joinToString("|")
 
     private fun joinNames(arr: JSONArray?): String =
         if (arr == null) "" else (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }.take(3).joinToString(", ")
@@ -359,7 +441,7 @@ object BookLookup {
             val q = if (codeOf(query) == Code.Text) cleanQuery(query) else digitsOf(query)
             fun find(term: String): List<Found> {
                 val g = google(term, "pt") + google(term)
-                return g.ifEmpty { attempt { parseOpenLibrary(fetch(openLibraryUrl(term))) } }
+                return g.ifEmpty { withPortuguese(attempt { parseOpenLibrary(fetch(openLibraryUrl(term))) }, fetch) }
             }
             var found = find(q)
             if (short && found.isEmpty() && codeOf(query) == Code.Text) {
@@ -368,7 +450,7 @@ object BookLookup {
                     if (found.isNotEmpty()) break
                 }
             }
-            rank(q, found)
+            trim(q, rank(q, found))
         }
         if (result.isEmpty()) first?.let { e -> if (errors == tries) throw e }
         return result

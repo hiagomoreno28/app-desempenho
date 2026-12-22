@@ -379,7 +379,10 @@ private suspend fun readSpine(crop: Bitmap): SpineText.Reading {
             readings += recognizer.read(img).textBlocks.flatMap { it.lines }.filter { l ->
                 val box = l.boundingBox ?: return@filter true
                 SpineText.across(deg, box.exactCenterX(), box.exactCenterY(), crop.width) in 0.1f..0.9f
-            }.map { SpineText.Line(it.text, it.letterHeight()) }
+            }.map { l ->
+                val c = l.cornerPoints?.takeIf { it.size >= 4 }?.map { SpineText.Point(it.x.toFloat(), it.y.toFloat()) }
+                SpineText.Line(l.text, l.letterHeight(), c?.get(0), c?.get(1), c?.get(3))
+            }
         }
         val best = SpineText.best(readings)
         return if (best < 0) SpineText.Reading(emptyList(), emptyList()) else SpineText.read(readings[best])
