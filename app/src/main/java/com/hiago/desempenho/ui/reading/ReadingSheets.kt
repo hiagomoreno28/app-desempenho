@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +78,7 @@ import com.hiago.desempenho.data.NoteKind
 import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.ReadingGoals
 import com.hiago.desempenho.data.ReadingSession
+import com.hiago.desempenho.data.SpineText
 import com.hiago.desempenho.ui.components.RatingDots
 import com.hiago.desempenho.ui.components.shortDate
 import com.hiago.desempenho.ui.theme.AreaPalette
@@ -132,47 +138,77 @@ fun BookSheet(initial: Book, onSave: (Book) -> Unit, onDelete: ((Book) -> Unit)?
     var review by rememberSaveable { mutableStateOf(initial.review) }
     var isbn by rememberSaveable { mutableStateOf(initial.isbn) }
     var cover by rememberSaveable { mutableStateOf(initial.cover) }
-    ReadingSheet(if (initial.id == 0L) "Novo livro" else "Editar livro", onDismiss) {
-        LookupBox(initialQuery = initial.title) { f ->
+    val isNew = initial.id == 0L
+    // livro novo começa só com a busca; os campos aparecem se a pessoa pedir ou se a busca falhar
+    var manual by rememberSaveable { mutableStateOf(!isNew) }
+    var picked by rememberSaveable { mutableStateOf(false) }
+    ReadingSheet(if (isNew) "Novo livro" else "Editar livro", onDismiss) {
+        LookupBox(
+            initialQuery = initial.title,
+            onFail = { q ->
+                manual = true
+                if (title.isBlank() && BookLookup.codeOf(q) == BookLookup.Code.Text) title = q.trim()
+            },
+        ) { f ->
             title = f.title
             author = f.author
-            if (f.pages > 0) pages = f.pages.toString()
+            pages = f.pages.takeIf { it > 0 }?.toString() ?: if (isNew) "" else pages
             isbn = f.isbn
             cover = f.cover
+            picked = true
         }
-        if (cover.isNotBlank()) {
+        if (cover.isNotBlank() || (picked && !manual)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CoverImage(cover, 96) { BookSpine(color, Modifier, 96) }
                 Column(Modifier.weight(1f)) {
-                    if (isbn.isNotBlank()) Text("ISBN $isbn", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
-                    TextButton(onClick = { cover = "" }) { Text("Tirar a capa") }
+                    if (!manual) {
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            listOfNotNull(author.takeIf { it.isNotBlank() }, pages.takeIf { it.isNotBlank() }?.let { "$it páginas" }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DesempenhoTheme.colors.textSecondary,
+                        )
+                        TextButton(onClick = { manual = true }) { Text("Corrigir dados") }
+                    } else {
+                        if (isbn.isNotBlank()) Text("ISBN $isbn", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.textSecondary)
+                        TextButton(onClick = { cover = "" }) { Text("Tirar a capa") }
+                    }
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Título") }, singleLine = true)
-        OutlinedTextField(author, { author = it }, Modifier.fillMaxWidth(), label = { Text("Autor (opcional)") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumberField(pages, { pages = it }, "Total de páginas", Modifier.weight(1f))
-            NumberField(page, { page = it }, "Estou na página", Modifier.weight(1f))
+        if (!manual && !picked) {
+            TextButton(onClick = { manual = true }) { Text("Preencher à mão") }
         }
-        Text("Status", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BookStatus.entries.forEach { s ->
-                FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s.label) })
+        if (manual) {
+            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Título") }, singleLine = true)
+            OutlinedTextField(author, { author = it }, Modifier.fillMaxWidth(), label = { Text("Autor (opcional)") }, singleLine = true)
+        }
+        if (manual || picked) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(pages, { pages = it }, "Total de páginas", Modifier.weight(1f))
+                if (manual || status == BookStatus.Reading) NumberField(page, { page = it }, "Estou na página", Modifier.weight(1f))
+            }
+            Text("Status", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BookStatus.entries.forEach { s ->
+                    FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s.label) })
+                }
             }
         }
-        Text("Cor da capa", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in 0 until AreaPalette.size) {
-                FilterChip(
-                    selected = color == i,
-                    onClick = { color = i },
-                    label = { Text(AreaPalette.names[i]) },
-                    leadingIcon = { BookSpine(i, Modifier) },
-                )
+        if (!isNew) {
+            Text("Cor da capa", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in 0 until AreaPalette.size) {
+                    FilterChip(
+                        selected = color == i,
+                        onClick = { color = i },
+                        label = { Text(AreaPalette.names[i]) },
+                        leadingIcon = { BookSpine(i, Modifier) },
+                    )
+                }
             }
         }
-        if (status == BookStatus.Done || status == BookStatus.Dropped || rating != null || review.isNotBlank()) {
+        if ((manual || picked) && (status == BookStatus.Done || status == BookStatus.Dropped || rating != null || review.isNotBlank())) {
             Text("Minha nota", style = MaterialTheme.typography.labelLarge)
             RatingDots(rating, DesempenhoTheme.colors.area(color), { rating = it }, label = "Nota do livro")
             OutlinedTextField(review, { review = it }, Modifier.fillMaxWidth(), label = { Text("O que achei") }, minLines = 2, maxLines = 6)
@@ -199,6 +235,7 @@ fun SessionSheet(
     initial: ReadingSession,
     books: List<Book>,
     today: Long,
+    sessions: List<ReadingSession>,
     onSave: (ReadingSession) -> Unit,
     onDelete: ((ReadingSession) -> Unit)?,
     onDismiss: () -> Unit,
@@ -212,6 +249,7 @@ fun SessionSheet(
     val book = books.firstOrNull { it.id == bookId }
     ReadingSheet(if (isNew) "Lançar leitura" else "Sessão de leitura", onDismiss) {
         BookPicker(books, bookId) { id ->
+            if (id != bookId) endPage = ""
             bookId = id
         }
         Text("Quando", style = MaterialTheme.typography.labelLarge)
@@ -237,7 +275,15 @@ fun SessionSheet(
                 NumberField(pagesRead, { pagesRead = it }, "Páginas lidas", Modifier.weight(1f))
             }
         }
+        QuickChips(listOf(10, 15, 20, 30, 45, 60), minutes.toIntOrNull(), { "$it min" }) { minutes = it.toString() }
         if (isNew && book != null) {
+            PageChips(endPage, { endPage = it }, from = book.currentPage, total = book.pages)
+            val read = (endPage.toIntOrNull() ?: 0) - book.currentPage
+            if (minutes.isEmpty()) {
+                Reading.guessMinutes(book.id, read, sessions)?.let { m ->
+                    AssistChip(onClick = { minutes = m.toString() }, label = { Text("$read páginas no seu ritmo: cerca de $m min") })
+                }
+            }
             Text(
                 "Estava na página ${book.currentPage}" + if (book.pages > 0) " de ${book.pages}." else ".",
                 style = MaterialTheme.typography.bodySmall,
@@ -274,35 +320,128 @@ fun FinishSheet(
     seconds: Int,
     book: Book?,
     startPage: Int?,
-    onSave: (endPage: Int?, note: String) -> Unit,
+    sessions: List<ReadingSession>,
+    onSave: (seconds: Int, endPage: Int?, note: String, kind: NoteKind) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var endPage by rememberSaveable { mutableStateOf((startPage ?: book?.currentPage)?.takeIf { it > 0 }?.toString() ?: "") }
+    val from = startPage ?: book?.currentPage ?: 0
+    var secs by rememberSaveable { mutableIntStateOf(seconds) }
+    var endPage by rememberSaveable { mutableStateOf(from.takeIf { it > 0 }?.toString() ?: "") }
     var note by rememberSaveable { mutableStateOf("") }
-    ReadingSheet("Sessão de ${Reading.duration(seconds)}", onDismiss) {
+    var kind by rememberSaveable { mutableStateOf(NoteKind.Insight) }
+    ReadingSheet("Sessão de ${Reading.duration(secs)}", onDismiss) {
+        if (seconds >= 2 * 3600) {
+            Text("Esqueceu o cronômetro ligado? Toque no tempo que leu de verdade.", style = MaterialTheme.typography.bodyMedium)
+            QuickChips(listOf(15, 20, 30, 45, 60, 90), (secs / 60).takeIf { secs != seconds }, { "$it min" }) { secs = it * 60 }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(onClick = { secs -= 300 }, enabled = secs > 300, label = { Text("−5 min") })
+                AssistChip(onClick = { secs += 300 }, label = { Text("+5 min") })
+            }
+        }
         if (book != null) {
             Text(book.title, style = MaterialTheme.typography.titleSmall)
             NumberField(endPage, { endPage = it }, "Parei na página", Modifier.fillMaxWidth())
-            val from = startPage ?: book.currentPage
+            PageChips(endPage, { endPage = it }, from, book.pages, guess = Reading.guessEndPage(book, from, secs, sessions))
             val read = (endPage.toIntOrNull() ?: from) - from
             if (read > 0) {
                 Text("$read páginas nesta sessão.", style = MaterialTheme.typography.bodySmall, color = DesempenhoTheme.colors.better)
             }
         }
-        OutlinedTextField(
-            note, { note = it }, Modifier.fillMaxWidth(),
-            label = { Text("O que ficou desta leitura? (opcional)") },
-            minLines = 3, maxLines = 8,
-        )
-        Text(
-            "Escrever com as suas palavras logo depois de ler é o que mais ajuda a lembrar.",
-            style = MaterialTheme.typography.bodySmall,
-            color = DesempenhoTheme.colors.textSecondary,
-        )
+        Text("O que ficou desta leitura? (opcional)", style = MaterialTheme.typography.labelLarge)
+        NoteInput(note, { note = it }, "Com as suas palavras", startOpen = false, onPhoto = { wasEmpty -> if (wasEmpty) kind = NoteKind.Quote })
         SaveRow(onDelete = null, enabled = true, saveText = "Salvar sessão") {
-            onSave(endPage.toIntOrNull(), note)
+            onSave(secs, endPage.toIntOrNull(), note, kind)
             onDismiss()
         }
+    }
+}
+
+/** Valores prontos para escolher com um toque. */
+@Composable
+private fun QuickChips(values: List<Int>, selected: Int?, label: (Int) -> String, onPick: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        values.forEach { v -> FilterChip(selected = selected == v, onClick = { onPick(v) }, label = { Text(label(v)) }) }
+    }
+}
+
+/** Avança a página por toque: +1, +5, +10, +20, a página provável pelo ritmo ([guess]) e o fim do livro. */
+@Composable
+private fun PageChips(value: String, onChange: (String) -> Unit, from: Int, total: Int, guess: Int? = null) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (guess != null) {
+            AssistChip(onClick = { onChange(guess.toString()) }, label = { Text("Pelo seu ritmo: p. $guess") })
+        }
+        listOf(1, 5, 10, 20).forEach { n ->
+            AssistChip(
+                onClick = {
+                    val page = (value.toIntOrNull() ?: from) + n
+                    onChange((if (total > 0) page.coerceAtMost(total) else page).toString())
+                },
+                label = { Text("+$n") },
+            )
+        }
+        if (total > 0) AssistChip(onClick = { onChange(total.toString()) }, label = { Text("Terminei o livro") })
+    }
+}
+
+/**
+ * Texto da anotação sem precisar digitar: falar (reconhecimento de voz do Android) ou fotografar
+ * o trecho. O que chega vai para o fim do texto. Com [startOpen] falso o campo só aparece quando
+ * há texto ou a pessoa escolhe escrever. [onPhoto] recebe se a anotação estava vazia antes da foto.
+ */
+@Composable
+private fun NoteInput(text: String, onText: (String) -> Unit, label: String, startOpen: Boolean, onPhoto: (wasEmpty: Boolean) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(startOpen) }
+    var scanning by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    fun add(more: String) {
+        if (more.isNotBlank()) onText(if (text.isBlank()) more.trim() else text.trimEnd() + " " + more.trim())
+    }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        add(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty())
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scanning = true else error = "Sem permissão da câmera não dá para fotografar o trecho."
+    }
+    if (open || text.isNotBlank()) {
+        OutlinedTextField(text, onText, Modifier.fillMaxWidth(), label = { Text(label) }, minLines = 3, maxLines = 10)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AssistChip(
+            onClick = {
+                error = null
+                val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale o que ficou da leitura")
+                try {
+                    voice.launch(ask)
+                } catch (e: ActivityNotFoundException) {
+                    error = "Este celular não tem reconhecimento de voz instalado."
+                }
+            },
+            label = { Text("Falar") },
+            leadingIcon = { Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)) },
+        )
+        AssistChip(
+            onClick = {
+                error = null
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
+                else camera.launch(Manifest.permission.CAMERA)
+            },
+            label = { Text("Fotografar trecho") },
+            leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(18.dp)) },
+        )
+        if (!open && text.isBlank()) AssistChip(onClick = { open = true }, label = { Text("Escrever") })
+    }
+    error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+    if (scanning) {
+        PageScanner(
+            onResult = { found -> scanning = false; onPhoto(text.isBlank()); add(found) },
+            onDismiss = { scanning = false },
+        )
     }
 }
 
@@ -327,11 +466,7 @@ fun NoteSheet(
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text("${k.emoji} ${k.label}") })
             }
         }
-        OutlinedTextField(
-            text, { text = it }, Modifier.fillMaxWidth(),
-            label = { Text(kindHint(kind)) },
-            minLines = 3, maxLines = 10,
-        )
+        NoteInput(text, { text = it }, kindHint(kind), startOpen = true, onPhoto = { wasEmpty -> if (wasEmpty) kind = NoteKind.Quote })
         BookPicker(books, bookId) { bookId = it }
         NumberField(page, { page = it }, "Página (opcional)", Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -370,8 +505,11 @@ fun GoalsSheet(initial: ReadingGoals, onSave: (ReadingGoals) -> Unit, onDismiss:
     var year by rememberSaveable { mutableStateOf(initial.yearBooks.toString()) }
     ReadingSheet("Metas de leitura", onDismiss) {
         NumberField(daily, { daily = it }, "Por dia", Modifier.fillMaxWidth(), suffix = "min")
+        QuickChips(listOf(10, 15, 20, 30, 45, 60), daily.toIntOrNull(), { "$it" }) { daily = it.toString() }
         NumberField(weekly, { weekly = it }, "Por semana", Modifier.fillMaxWidth(), suffix = "min")
+        QuickChips(listOf(60, 90, 120, 180, 240, 300), weekly.toIntOrNull(), { "$it" }) { weekly = it.toString() }
         NumberField(year, { year = it }, "Livros no ano", Modifier.fillMaxWidth(), suffix = "livros")
+        QuickChips(listOf(6, 12, 18, 24, 36), year.toIntOrNull(), { "$it" }) { year = it.toString() }
         Text(
             "Comece pequeno: 10 a 20 minutos por dia, todo dia, rendem mais que maratonas de fim de semana.",
             style = MaterialTheme.typography.bodySmall,
@@ -411,7 +549,7 @@ internal fun BookPicker(books: List<Book>, selected: Long?, onSelect: (Long?) ->
 
 /** Campo de busca (título, autor ou ISBN) com a lista de resultados; tocar num resultado preenche o livro. */
 @Composable
-private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) {
+private fun LookupBox(initialQuery: String, onFail: (String) -> Unit, onPick: (BookLookup.Found) -> Unit) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<BookLookup.Found>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -419,24 +557,31 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
+    var unsure by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
+    var scanIsbn by remember { mutableStateOf(false) }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) scanning = true
         else error = "Sem permissão da câmera não dá para escanear. Libere em Ajustes do Android › Apps › Desempenho, ou busque pelo título."
     }
-    fun go() {
+    fun go(spine: SpineText.Reading? = null) {
         if (query.isBlank() || loading) return
+        unsure = false
         keyboard?.hide()
         loading = true
         error = null
         scope.launch {
             try {
-                val r = withContext(Dispatchers.IO) { BookLookup.search(query) }
+                val r = withContext(Dispatchers.IO) {
+                    if (spine == null) BookLookup.search(query)
+                    else BookLookup.searchSpine(spine).let { unsure = !it.sure; it.found }
+                }
                 results = r
-                if (r.isEmpty()) error = BookLookup.emptyMessage(query)
+                if (r.isEmpty()) { error = BookLookup.emptyMessage(query); onFail(query) }
             } catch (e: Exception) {
                 results = null
                 error = "Não deu para buscar agora: sem internet ou as bases de livros não responderam. Tente de novo ou preencha os dados abaixo."
+                onFail(query)
             } finally {
                 loading = false
             }
@@ -449,17 +594,21 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else TextButton(onClick = ::go, enabled = query.isNotBlank()) { Text("Buscar") }
+            else TextButton(onClick = { go() }, enabled = query.isNotBlank()) { Text("Buscar") }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { go() }),
     )
+    fun scan(isbn: Boolean) {
+        keyboard?.hide()
+        error = null
+        scanIsbn = isbn
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
+        else cameraPermission.launch(Manifest.permission.CAMERA)
+    }
     OutlinedButton(
         onClick = {
-            keyboard?.hide()
-            error = null
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanning = true
-            else cameraPermission.launch(Manifest.permission.CAMERA)
+            scan(isbn = false)
         },
         enabled = !loading,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -468,12 +617,22 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
         Spacer(Modifier.width(8.dp))
         Text("Escanear a lombada")
     }
-    if (scanning) {
-        SpineScanner(
-            onResult = { q ->
+    TextButton(onClick = { scan(isbn = true) }, enabled = !loading) { Text("Fotografar o ISBN (atrás do livro)") }
+    if (scanning && scanIsbn) {
+        IsbnScanner(
+            onResult = { code ->
                 scanning = false
-                query = q
+                query = code
                 go()
+            },
+            onDismiss = { scanning = false },
+        )
+    } else if (scanning) {
+        SpineScanner(
+            onResult = { r ->
+                scanning = false
+                query = r.queries.first()
+                go(r)
             },
             onDismiss = { scanning = false },
         )
@@ -481,6 +640,12 @@ private fun LookupBox(initialQuery: String, onPick: (BookLookup.Found) -> Unit) 
     error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
     results?.takeIf { it.isNotEmpty() }?.let { list ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (unsure) {
+                Text(
+                    "Não tenho certeza de qual é. Se não for nenhum destes, fotografe o ISBN atrás do livro.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             list.forEach { f ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))

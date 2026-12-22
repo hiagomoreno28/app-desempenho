@@ -55,4 +55,31 @@ class SpineTextTest {
         val r3 = SpineText.cropRect(1000, 2000, 1000, 2000, 0, 0, 1000, 2000)
         assertArrayEquals(intArrayOf(0, 0, 1000, 2000), r3)
     }
+
+    /** Lombada real: o sobrenome do autor tem quase o triplo da altura do título. */
+    private val tronos = listOf(
+        l("A GUERRA", 59), l("DOS TRONOS", 60), l("AS CRÔNICAS DE GELO E FOGO", 35),
+        l("LIVRO UM", 30), l("GEORGE R.R.", 46), l("MARTIN", 161), l("LeYa", 80),
+    )
+
+    @Test fun tituloMenorQueOAutorNaoSePerde() {
+        val q = SpineText.queries(tronos)
+        assertEquals("A Guerra Dos Tronos Martin", q[0])
+        assertEquals("A Guerra Dos Tronos", q[1])
+        val seen = SpineText.read(tronos).words
+        assertTrue(seen.containsAll(listOf("GUERRA", "TRONOS", "GEORGE", "MARTIN", "GELO")))
+        assertFalse("LIVRO" in seen || "LeYa" in seen)
+    }
+
+    @Test fun achaIsbnNaFoto() {
+        assertEquals("9788543105758", SpineText.isbnIn(listOf("Capa", "ISBN 978-85-431-0575-8")))
+        assertEquals("9788543105758", SpineText.isbnIn(listOf("9 788543 105758")))
+        assertEquals(null, SpineText.isbnIn(listOf("9 788543 105759", "4870000180042")))
+    }
+
+    @Test fun posicaoNaLarguraDaLombada() {
+        assertEquals(0.25f, SpineText.across(90, 900f, 100f, 400), 0.001f)
+        assertEquals(0.75f, SpineText.across(270, 900f, 100f, 400), 0.001f)
+        assertEquals(0.5f, SpineText.across(0, 200f, 900f, 400), 0.001f)
+    }
 }

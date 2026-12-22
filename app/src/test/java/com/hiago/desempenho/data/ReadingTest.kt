@@ -88,6 +88,32 @@ class ReadingTest {
         assertEquals(1, Reading.weeksOnGoal(list, 120, today))
     }
 
+    @Test fun livroEmUso() {
+        val a = Book(id = 1, title = "A", status = BookStatus.Reading, addedDay = today - 9, startedDay = today - 9)
+        val b = Book(id = 2, title = "B", status = BookStatus.Reading, addedDay = today - 5, startedDay = today - 5)
+        val lido = Book(id = 3, title = "C", status = BookStatus.Done, addedDay = today - 5)
+        fun de(book: Long, day: Long) = ReadingSession(id = day, bookId = book, day = day, seconds = 600)
+        assertEquals(2L, Reading.currentBook(listOf(a, b, lido), emptyList())?.id)
+        assertEquals(1L, Reading.currentBook(listOf(a, b, lido), listOf(de(3, today), de(1, today - 1), de(2, today - 2)))?.id)
+        assertNull(Reading.currentBook(listOf(lido), listOf(de(3, today))))
+    }
+
+    @Test fun sugestoesPeloRitmo() {
+        val book = Book(id = 1, title = "A", pages = 100, currentPage = 50, status = BookStatus.Reading, addedDay = today)
+        val ritmo = listOf(ReadingSession(bookId = 1, day = today, seconds = 3600, pages = 30))
+        assertEquals(65, Reading.guessEndPage(book, 50, 1800, ritmo))
+        assertEquals(100, Reading.guessEndPage(book, 95, 3600, ritmo))
+        assertNull(Reading.guessEndPage(book, 50, 1800, emptyList()))
+        assertEquals(20, Reading.guessMinutes(1, 10, ritmo))
+        assertNull(Reading.guessMinutes(1, 0, ritmo))
+        assertNull(Reading.guessMinutes(1, 10, emptyList()))
+    }
+
+    @Test fun trechoFotografado() {
+        assertEquals("A disciplina é liberdade.", PageText.join(listOf("A disci-", "plina é", "liberdade.", "42")))
+        assertEquals("", PageText.join(listOf(" ", "17")))
+    }
+
     @Test fun formatos() {
         assertEquals("25min", Reading.duration(25 * 60))
         assertEquals("1h 05min", Reading.duration(65 * 60))

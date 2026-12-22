@@ -3,6 +3,7 @@ package com.hiago.desempenho.data
 import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** Contas da aba Leitura: tempo por dia, sequência, ritmo, previsão de término e conquistas. */
 object Reading {
@@ -62,6 +63,36 @@ object Reading {
         val days = (today - first + 1).coerceAtLeast(1)
         val perDay = pages.toDouble() / days
         return today + ceil(book.pagesLeft / perDay).toLong()
+    }
+
+    /**
+     * O livro em uso: entre os que estão em "Lendo", o da sessão mais recente; sem sessões,
+     * o que foi começado por último. null se não há livro em leitura.
+     */
+    fun currentBook(books: List<Book>, sessions: List<ReadingSession>): Book? {
+        val reading = books.filter { it.status == BookStatus.Reading }
+        val ids = reading.map { it.id }.toSet()
+        val last = sessions.filter { it.bookId in ids }.maxWithOrNull(compareBy({ it.day }, { it.id }))
+        return reading.firstOrNull { it.id == last?.bookId }
+            ?: reading.maxWithOrNull(compareBy({ it.startedDay ?: it.addedDay }, { it.id }))
+    }
+
+    /** Ritmo em páginas por hora para as sugestões: o do próprio livro ou, sem base, o de todos. */
+    fun paceFor(bookId: Long?, sessions: List<ReadingSession>): Double? =
+        pagesPerHour(sessions.filter { it.bookId == bookId }) ?: pagesPerHour(sessions)
+
+    /** Página em que deve ter parado depois de [seconds] no ritmo dele; null sem ritmo ou sem avanço. */
+    fun guessEndPage(book: Book, startPage: Int, seconds: Int, sessions: List<ReadingSession>): Int? {
+        val pace = paceFor(book.id, sessions) ?: return null
+        val page = startPage + (pace * seconds / 3600).roundToInt()
+        return (if (book.pages > 0) page.coerceAtMost(book.pages) else page).takeIf { it > startPage }
+    }
+
+    /** Minutos que [pages] páginas devem ter levado no ritmo dele; null sem ritmo. */
+    fun guessMinutes(bookId: Long?, pages: Int, sessions: List<ReadingSession>): Int? {
+        if (pages <= 0) return null
+        val pace = paceFor(bookId, sessions) ?: return null
+        return (pages * 60 / pace).roundToInt().coerceIn(1, 600)
     }
 
     /** Páginas por dia que faltam para terminar até [targetDay] (inclusive). */

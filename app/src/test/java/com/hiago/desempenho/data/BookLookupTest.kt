@@ -166,4 +166,55 @@ class BookLookupTest {
         assertEquals("Meditations", r.single().title)
         assertTrue(calls.last().contains("q=Meditations+Marcus+Aurelius&"))
     }
+
+    /** O Open Library dá a obra com o título original e, em "editions", a edição em português. */
+    private val tronos = """{"docs":[
+        {"title":"A Dance with Dragons","author_name":["George R. R. Martin"],"language":["eng","por"]},
+        {"title":"A Game of Thrones","author_name":["George R. R. Martin"],"number_of_pages_median":592,"cover_i":1,"language":["eng","por"],
+         "editions":{"numFound":1,"docs":[{"title":"A guerra dos tronos","cover_i":77,"language":["por"],"isbn":["9788562936524"]}]}}]}"""
+
+    @Test fun edicaoEmPortuguesMostraOTituloEmPortugues() {
+        val f = BookLookup.parseOpenLibrary(tronos)[1]
+        assertEquals("A guerra dos tronos", f.title)
+        assertEquals("A Game of Thrones", f.original)
+        assertEquals("pt", f.language)
+        assertEquals("9788562936524", f.isbn)
+        assertTrue(f.cover.contains("/77-"))
+        assertEquals("A guerra dos tronos", BookLookup.rank("a game of thrones", BookLookup.parseOpenLibrary(tronos)).first().title)
+    }
+
+    @Test fun lombadaAchaOLivroMesmoComOAutorMalLido() {
+        val lines = listOf(
+            SpineText.Line("A GUERRA", 59), SpineText.Line("DOS TRONOS", 60),
+            SpineText.Line("GEORGE R.R.", 46), SpineText.Line("LARTIN", 161),
+        )
+        val calls = mutableListOf<String>()
+        val r = BookLookup.searchSpine(SpineText.read(lines)) { url ->
+            calls += url
+            when {
+                "googleapis" in url -> throw BookLookup.HttpError(429)
+                "Lartin" in url -> """{"docs":[]}"""
+                else -> tronos
+            }
+        }
+        assertTrue(r.sure)
+        assertEquals("A guerra dos tronos", r.found.first().title)
+        assertEquals(1, calls.count { "googleapis" in it })
+        assertEquals(3, calls.size)
+    }
+
+    @Test fun lombadaSemCertezaAvisa() {
+        val spine = SpineText.Reading(listOf("Martin"), listOf("Martin"))
+        val r = BookLookup.searchSpine(spine) { url -> if ("googleapis" in url) throw BookLookup.HttpError(429) else tronos }
+        assertEquals(false, r.sure)
+        assertThrows(IllegalStateException::class.java) { BookLookup.searchSpine(spine) { error("sem internet") } }
+    }
+
+    @Test fun palavraQuaseIgual() {
+        assertTrue(BookLookup.near("lartin", "martin"))
+        assertTrue(BookLookup.near("artin", "martin"))
+        assertTrue(BookLookup.near("tronos", "tronoss"))
+        assertEquals(false, BookLookup.near("gelo", "gela"))
+        assertEquals(false, BookLookup.near("guerra", "guitar"))
+    }
 }

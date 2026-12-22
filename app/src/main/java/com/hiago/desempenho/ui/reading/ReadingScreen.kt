@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import com.hiago.desempenho.ui.components.StatTile
 import com.hiago.desempenho.ui.components.diasText
 import com.hiago.desempenho.ui.components.fmt
 import com.hiago.desempenho.ui.components.shortDate
+import com.hiago.desempenho.ui.theme.AreaPalette
 import com.hiago.desempenho.ui.theme.DesempenhoTheme
 import java.time.LocalDate
 
@@ -97,7 +99,10 @@ fun ReadingContent(
     var editSession by remember { mutableStateOf<ReadingSession?>(null) }
     var editNote by remember { mutableStateOf<BookNote?>(null) }
     var editGoals by remember { mutableStateOf(false) }
-    val newBook = { editBook = Book(title = "", addedDay = state.today, status = BookStatus.Reading) }
+    val current = Reading.currentBook(state.books, state.sessions)
+    val newBook = { status: BookStatus ->
+        editBook = Book(title = "", addedDay = state.today, status = status, colorIndex = state.books.size % AreaPalette.size)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,19 +116,21 @@ fun ReadingContent(
                 state = state,
                 goals = goals,
                 onStart = {
-                    if (timer == null) vm.startReading(state.books.firstOrNull { it.status == BookStatus.Reading }?.id)
+                    if (timer == null) vm.startReading(current?.id)
                     onFocus()
                 },
-                onManual = { editSession = ReadingSession(bookId = state.books.firstOrNull { it.status == BookStatus.Reading }?.id, day = state.today, seconds = 0) },
+                onManual = { editSession = ReadingSession(bookId = current?.id, day = state.today, seconds = 0) },
                 onGoals = { editGoals = true },
                 onOpenBook = onOpenBook,
-                onNewBook = newBook,
+                onNewBook = { newBook(BookStatus.Reading) },
+                onPlay = { b -> vm.readNow(b.id); onFocus() },
+                onBegin = { b -> vm.setBookStatus(b, BookStatus.Reading) },
                 onSession = { editSession = it },
             )
             ReadingTab.Estante -> Shelf(state, prefs, onOpenBook, newBook)
             ReadingTab.Notas -> NotesList(
                 state = state,
-                onNew = { editNote = BookNote(bookId = state.books.firstOrNull { it.status == BookStatus.Reading }?.id, day = state.today, text = "") },
+                onNew = { editNote = BookNote(bookId = current?.id, day = state.today, text = "") },
                 onOpen = { editNote = it },
             )
             ReadingTab.Conquistas -> Achievements(Reading.achievements(state.books, state.sessions, state.bookNotes, goals, state.today))
@@ -135,7 +142,7 @@ fun ReadingContent(
     }
     editSession?.let { s ->
         SessionSheet(
-            s, state.books, state.today,
+            s, state.books, state.today, state.sessions,
             onSave = vm::saveSession,
             onDelete = if (s.id != 0L) vm::deleteSession else null,
             onDismiss = { editSession = null },
@@ -186,10 +193,13 @@ private fun Overview(
     onGoals: () -> Unit,
     onOpenBook: (Long) -> Unit,
     onNewBook: () -> Unit,
+    onPlay: (Book) -> Unit,
+    onBegin: (Book) -> Unit,
     onSession: (ReadingSession) -> Unit,
 ) {
     val colors = DesempenhoTheme.colors
     val todayMin = Reading.minutesOn(state.sessions, state.today)
+    val todayPages = state.sessions.filter { it.day == state.today }.sumOf { it.pages }
     val weekMin = Reading.weekMinutes(state.sessions, state.today)
     val streak = Reading.streak(state.sessions, state.today)
     AppCard {
@@ -212,7 +222,9 @@ private fun Overview(
                 Text(
                     when {
                         goals.dailyMinutes in 1..todayMin -> "Meta de hoje batida ✓"
-                        todayMin > 0 -> "Faltam ${goals.dailyMinutes - todayMin} min hoje"
+                        todayMin > 0 && goals.dailyMinutes > 0 -> "Faltam ${goals.dailyMinutes - todayMin} min hoje"
+                        todayMin > 0 -> "$todayMin min lidos hoje"
+                        todayPages > 0 -> "$todayPages páginas lidas hoje"
                         else -> "Ainda sem leitura hoje"
                     },
                     style = MaterialTheme.typography.titleSmall,
@@ -245,11 +257,20 @@ private fun Overview(
         }
     }
 
-    val reading = state.books.filter { it.status == BookStatus.Reading }
+    val current = Reading.currentBook(state.books, state.sessions)
+    val reading = state.books.filter { it.status == BookStatus.Reading }.sortedByDescending { it.id == current?.id }
+    val queue = state.books.filter { it.status == BookStatus.Want }
     SectionHeader("Lendo agora") {
         IconButton(onClick = onNewBook) { Icon(Icons.Rounded.Add, contentDescription = "Adicionar livro") }
     }
-    if (reading.isEmpty()) {
+    if (reading.isEmpty() && queue.isNotEmpty()) {
+        Text("Nenhum livro em leitura. Comece um da sua fila:", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        queue.take(3).forEach { b ->
+            BookRow(b, state, onClick = { onOpenBook(b.id) }) {
+                TextButton(onClick = { onBegin(b) }) { Text("Começar") }
+            }
+        }
+    } else if (reading.isEmpty()) {
         EmptyState(
             emoji = "📚",
             title = if (state.books.isEmpty()) "Sua estante está vazia" else "Nenhum livro em leitura",
@@ -258,7 +279,13 @@ private fun Overview(
             onAction = onNewBook,
         )
     } else {
-        reading.forEach { b -> BookRow(b, state, onClick = { onOpenBook(b.id) }) }
+        reading.forEach { b ->
+            BookRow(b, state, onClick = { onOpenBook(b.id) }) {
+                IconButton(onClick = { onPlay(b) }) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Ler ${b.title}", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
     }
 
     if (state.sessions.isNotEmpty()) {
@@ -317,9 +344,9 @@ internal fun BookSpine(colorIndex: Int, modifier: Modifier = Modifier, height: I
     )
 }
 
-/** Linha de livro: lombada, título, autor, barra de progresso e previsão. */
+/** Linha de livro: lombada, título, autor, barra de progresso e previsão; [action] é o botão à direita. */
 @Composable
-internal fun BookRow(b: Book, state: AppState, onClick: () -> Unit) {
+internal fun BookRow(b: Book, state: AppState, onClick: () -> Unit, action: (@Composable () -> Unit)? = null) {
     val colors = DesempenhoTheme.colors
     val color = colors.area(b.colorIndex)
     AppCard(Modifier.clickable(onClick = onClick), padding = 14) {
@@ -353,6 +380,7 @@ internal fun BookRow(b: Book, state: AppState, onClick: () -> Unit) {
                     }
                 }
             }
+            action?.invoke()
         }
     }
 }
@@ -379,7 +407,7 @@ private fun SessionRow(s: ReadingSession, book: Book?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Shelf(state: AppState, prefs: Prefs, onOpenBook: (Long) -> Unit, onNew: () -> Unit) {
+private fun Shelf(state: AppState, prefs: Prefs, onOpenBook: (Long) -> Unit, onNew: (BookStatus) -> Unit) {
     var filter by rememberSaveable { mutableStateOf(BookStatus.Reading) }
     val spines by prefs.shelfSpines.collectAsStateWithLifecycle()
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -398,7 +426,7 @@ private fun Shelf(state: AppState, prefs: Prefs, onOpenBook: (Long) -> Unit, onN
             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ViewList, null, Modifier.size(18.dp)) },
         )
     }
-    Button(onClick = onNew, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Button(onClick = { onNew(filter) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Icon(Icons.Rounded.Add, null)
         Spacer(Modifier.width(6.dp))
         Text("Adicionar livro")
@@ -523,7 +551,7 @@ fun ReadingTodayCard(state: AppState, prefs: Prefs, onStart: () -> Unit, onOpen:
     val colors = DesempenhoTheme.colors
     val todayMin = Reading.minutesOn(state.sessions, state.today)
     val streak = Reading.streak(state.sessions, state.today)
-    val book = state.book(timer?.bookId) ?: state.books.firstOrNull { it.status == BookStatus.Reading }
+    val book = state.book(timer?.bookId) ?: Reading.currentBook(state.books, state.sessions)
     AppCard(Modifier.clickable(onClick = onOpen), padding = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProgressRing(
