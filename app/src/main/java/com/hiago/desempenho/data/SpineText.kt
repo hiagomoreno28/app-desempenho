@@ -7,10 +7,61 @@ package com.hiago.desempenho.data
 object SpineText {
 
     /** O que a lombada disse: as buscas a tentar, da mais completa para a mais curta, e todas as palavras lidas. */
-    data class Reading(val queries: List<String>, val words: List<String>)
+    data class Reading(
+        val queries: List<String>,
+        val words: List<String>,
+        /** Palpite de título e autor, para salvar o livro mesmo que nenhuma base o tenha. */
+        val title: String = "",
+        val author: String = "",
+        /** Tudo o que foi lido, com a editora (desempata edições do mesmo livro). */
+        val raw: String = "",
+    )
 
     /** Uma linha lida na foto e a altura das letras (texto maior = título ou autor). */
-    data class Line(val text: String, val height: Int)
+    data class Line(
+        val text: String,
+        val height: Int,
+        /** Cantos do texto na foto, na ordem de leitura: começo, fim e começo da base da linha. */
+        val start: Point? = null,
+        val end: Point? = null,
+        val below: Point? = null,
+        /** Trecho da lombada (título, autor...), preenchido por [arrange]. */
+        val part: Int = 0,
+    )
+
+    data class Point(val x: Float, val y: Float)
+
+    /**
+     * Põe as linhas na ordem de leitura. A lombada tem trechos lado a lado (título e depois autor),
+     * cada um com uma ou mais linhas: linhas que dividem o mesmo pedaço do comprimento formam um
+     * trecho. A direção vem dos cantos do texto, então funciona com a foto em qualquer giro.
+     */
+    fun arrange(lines: List<Line>): List<Line> {
+        if (lines.any { it.start == null || it.end == null || it.below == null }) return lines
+        val main = lines.filter { words(it.text).isNotEmpty() }.maxByOrNull { l -> words(l.text).sumOf { it.length } } ?: return lines
+        fun unit(a: Point, b: Point): Point {
+            val n = kotlin.math.hypot(b.x - a.x, b.y - a.y).coerceAtLeast(1f)
+            return Point((b.x - a.x) / n, (b.y - a.y) / n)
+        }
+        val along = unit(main.start!!, main.end!!)
+        val down = unit(main.start, main.below!!)
+        fun Point.on(d: Point) = x * d.x + y * d.y
+        class Placed(val line: Line) {
+            val from = minOf(line.start!!.on(along), line.end!!.on(along))
+            val to = maxOf(line.start!!.on(along), line.end!!.on(along))
+            // pela base: a linha maior começa junto com a menor, mas termina depois
+            val base = line.below!!.on(down)
+        }
+        val parts = mutableListOf<MutableList<Placed>>()
+        for (p in lines.map { Placed(it) }.sortedByDescending { it.to - it.from }) {
+            val home = parts.firstOrNull { part ->
+                part.any { o -> minOf(p.to, o.to) - maxOf(p.from, o.from) > 0.5f * minOf(p.to - p.from, o.to - o.from) }
+            }
+            if (home != null) home.add(p) else parts.add(mutableListOf(p))
+        }
+        return parts.sortedBy { part -> part.minOf { it.from } }
+            .flatMapIndexed { i, part -> part.sortedBy { it.base }.map { it.line.copy(part = i) } }
+    }
 
     /** Editoras e selos comuns: o nome aparece na lombada mas atrapalha a busca. */
     private val publishers = listOf(
@@ -84,7 +135,7 @@ object SpineText {
         var blocks = mutableListOf<MutableList<Line>>()
         for (l in big) {
             val last = blocks.lastOrNull()?.last()
-            val close = last != null && maxOf(last.height, l.height) * 100 <= minOf(last.height, l.height) * 120
+            val close = last != null && last.part == l.part && maxOf(last.height, l.height) * 100 <= minOf(last.height, l.height) * 120
             if (close) blocks.last().add(l) else blocks.add(mutableListOf(l))
         }
         if (blocks.size == 1) blocks = blocks[0].map { mutableListOf(it) }.toMutableList()
@@ -107,7 +158,36 @@ object SpineText {
     /** A busca principal ("" = não deu para ler nada útil). */
     fun query(lines: List<Line>): String = queries(lines).firstOrNull().orEmpty()
 
-    fun read(lines: List<Line>): Reading = Reading(queries(lines), useful(lines).flatMap { words(it.text) }.distinct())
+    private val small = setOf("a", "o", "as", "os", "e", "de", "da", "do", "das", "dos", "em", "no", "na", "um", "uma", "para", "com")
+
+    /** "A GUERRA DOS TRONOS" -> "A Guerra dos Tronos". */
+    private fun titleCase(text: String): String =
+        text.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }.withIndex().joinToString(" ") { (i, w) ->
+            val low = w.lowercase()
+            if (i > 0 && low in small) low else if (w.any { it.isLowerCase() } || '.' in w) w else low.replaceFirstChar { it.titlecase() }
+        }
+
+    /** Palpite de título e autor: o título é o maior texto de várias palavras; o autor, o outro trecho da lombada. */
+    private fun guess(lines: List<Line>): Pair<String, String> {
+        val all = useful(lines)
+        val tallest = all.maxOfOrNull { it.height } ?: return "" to ""
+        val parts = all.filter { it.height * 4 > tallest }.groupBy { it.part }.values
+        fun letters(l: Line) = words(l.text).sumOf { it.length }
+        // dentro do trecho, a letra maior e as linhas de tamanho parecido (sem o subtítulo)
+        fun head(p: List<Line>) = p.maxOf { it.height }.let { h -> p.filter { it.height * 100 >= h * 75 } }
+        val title = parts.maxByOrNull { p ->
+            val h = head(p)
+            (if (h.sumOf { words(it.text).size } >= 2) 1_000_000 else 0) + h.maxOf { it.height } * h.sumOf { letters(it) }
+        } ?: return "" to ""
+        val author = parts.filter { it !== title }.maxByOrNull { p -> p.sumOf { it.height * letters(it) } }
+        return titleCase(head(title).joinToString(" ") { it.text }) to titleCase(author.orEmpty().joinToString(" ") { it.text })
+    }
+
+    fun read(lines: List<Line>): Reading {
+        val l = arrange(lines)
+        val (title, author) = guess(l)
+        return Reading(queries(l), useful(l).flatMap { words(it.text) }.distinct(), title, author, l.joinToString(" ") { it.text })
+    }
 
     /** ISBN escrito na foto (com ou sem traços, em qualquer linha); null se não há um válido. */
     fun isbnIn(lines: List<String>): String? {

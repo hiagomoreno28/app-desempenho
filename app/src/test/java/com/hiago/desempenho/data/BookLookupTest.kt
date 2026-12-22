@@ -217,4 +217,56 @@ class BookLookupTest {
         assertEquals(false, BookLookup.near("gelo", "gela"))
         assertEquals(false, BookLookup.near("guerra", "guitar"))
     }
+
+    /** Como no celular: a busca traz a obra com edição em inglês e outros livros; a da LeYa só está na lista de edições. */
+    private val buscaTronos = """{"docs":[
+        {"key":"/works/OL9W","edition_count":1,"title":"Guerra Espiritual","number_of_pages_median":148,"cover_i":3,"language":["por"]},
+        {"key":"/works/OL8W","edition_count":1,"title":"A Guerra dos Tronos em 2 volumes","cover_i":4,"language":["por"]},
+        {"key":"/works/OL1W","edition_count":136,"title":"A Game of Thrones","author_name":["George R. R. Martin"],
+         "number_of_pages_median":801,"cover_i":5,"language":["eng","por"],
+         "editions":{"docs":[{"title":"A Game of Thrones","language":["eng"]}]}}]}"""
+    private val edicoesTronos = """{"entries":[
+        {"title":"A Game of Thrones","languages":[{"key":"/languages/eng"}],"publishers":["Bantam"]},
+        {"title":"A guerra dos tronos","languages":[{"key":"/languages/por"}],"publishers":["Suma"],"number_of_pages":600,"covers":[8]},
+        {"title":"A guerra dos tronos","languages":[{"key":"/languages/por"}],"publishers":["Leya"],"number_of_pages":592,
+         "covers":[-1,7],"isbn_13":["9788562936524"]},
+        {"title":"Sem idioma"}]}"""
+    private fun celular(url: String) = when {
+        "googleapis" in url -> throw BookLookup.HttpError(429)
+        "/works/OL1W/editions.json" in url -> edicoesTronos
+        "artii" in url -> """{"docs":[]}"""
+        else -> buscaTronos
+    }
+
+    @Test fun lombadaAchaAEdicaoDaLeya() {
+        val spine = SpineText.Reading(
+            listOf("A Guerra Dos Tronos Lartii", "A Guerra Dos Tronos"), listOf("A", "GUERRA", "DOS", "TRONOS", "LARTII"),
+            "A Guerra dos Tronos", "Lartii", "A GUERRA DOS TRONOS LARTII LeYa",
+        )
+        val r = BookLookup.searchSpine(spine, ::celular)
+        assertTrue(r.sure)
+        val f = r.found.first()
+        assertEquals("A guerra dos tronos", f.title)
+        assertEquals("Leya", f.publisher)
+        assertEquals(592, f.pages)
+        assertEquals("9788562936524", f.isbn)
+        assertTrue(f.cover.contains("/7-"))
+        assertEquals("A Guerra dos Tronos", r.guess?.title)
+        assertEquals("George R. R. Martin", r.guess?.author)
+    }
+
+    @Test fun buscaDigitadaTrazAsEdicoesEmPortuguesPrimeiro() {
+        val r = BookLookup.search("a guerra dos tronos livro um", ::celular)
+        assertEquals(setOf("Suma", "Leya"), r.take(2).map { it.publisher }.toSet())
+        assertTrue(r.none { it.title == "Guerra Espiritual" })
+        // sem a lista de edições a busca continua valendo
+        val semLista = BookLookup.search("a guerra dos tronos") { u -> if ("editions.json" in u) error("fora do ar") else celular(u) }
+        assertEquals("A Guerra dos Tronos em 2 volumes", semLista.first().title)
+    }
+
+    @Test fun nomeComDuasLetrasErradas() {
+        assertTrue(BookLookup.nearName("lartii", "martin"))
+        assertEquals(false, BookLookup.nearName("gelo", "george"))
+        assertEquals(false, BookLookup.nearName("tronos", "martin"))
+    }
 }
