@@ -86,7 +86,7 @@ fun FocusScreen(state: AppState, prefs: Prefs, vm: MainViewModel, onBack: () -> 
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
-    LaunchedEffect(Unit) { if (prefs.readingTimer.value == null) vm.startReading(state.books.firstOrNull { it.status == com.hiago.desempenho.data.BookStatus.Reading }?.id) }
+    LaunchedEffect(Unit) { if (prefs.readingTimer.value == null) vm.startReading(Reading.currentBook(state.books, state.sessions)?.id) }
 
     Scaffold(
         topBar = {
@@ -175,7 +175,8 @@ fun FocusScreen(state: AppState, prefs: Prefs, vm: MainViewModel, onBack: () -> 
                 seconds = s,
                 book = book,
                 startPage = t.startPage,
-                onSave = { end, note -> vm.finishReading(s, end, note); onBack() },
+                sessions = state.sessions,
+                onSave = { secsRead, end, note, kind -> vm.finishReading(secsRead, end, note, kind); onBack() },
                 onDismiss = { finishing = null },
             )
         }

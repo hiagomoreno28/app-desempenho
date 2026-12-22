@@ -51,6 +51,7 @@ import com.hiago.desempenho.data.BookStatus
 import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.ReadingSession
 import com.hiago.desempenho.ui.components.AppCard
+import com.hiago.desempenho.ui.components.RatingDots
 import com.hiago.desempenho.ui.components.SectionHeader
 import com.hiago.desempenho.ui.components.StatTile
 import com.hiago.desempenho.ui.components.fmt
@@ -93,7 +94,12 @@ fun BookScreen(bookId: Long, state: AppState, prefs: Prefs, vm: MainViewModel, o
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(book.title, style = MaterialTheme.typography.titleLarge, fontFamily = com.hiago.desempenho.ui.theme.SerifFamily)
                         if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                        book.rating?.let { Text("★".repeat(it) + "☆".repeat(5 - it), color = colors.warn) }
+                        if (book.status == BookStatus.Done || book.status == BookStatus.Dropped) {
+                            RatingDots(book.rating, color, { vm.saveBook(book.copy(rating = it)) }, label = "Nota do livro")
+                            if (book.rating == null) Text("Toque para dar uma nota", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        } else {
+                            book.rating?.let { Text("★".repeat(it) + "☆".repeat(5 - it), color = colors.warn) }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -138,8 +144,7 @@ fun BookScreen(bookId: Long, state: AppState, prefs: Prefs, vm: MainViewModel, o
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        val t = prefs.readingTimer.value
-                        if (t == null) vm.startReading(book.id) else if (t.bookId != book.id) vm.setTimerBook(book.id)
+                        vm.readNow(book.id)
                         onFocus()
                     },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -197,7 +202,7 @@ fun BookScreen(bookId: Long, state: AppState, prefs: Prefs, vm: MainViewModel, o
         BookSheet(book, onSave = { vm.saveBook(it) }, onDelete = { vm.deleteBook(it); onBack() }, onDismiss = { edit = false }, today = state.today)
     }
     session?.let { s ->
-        SessionSheet(s, state.books, state.today, onSave = vm::saveSession, onDelete = if (s.id != 0L) vm::deleteSession else null, onDismiss = { session = null })
+        SessionSheet(s, state.books, state.today, state.sessions, onSave = vm::saveSession, onDelete = if (s.id != 0L) vm::deleteSession else null, onDismiss = { session = null })
     }
     note?.let { n ->
         NoteSheet(n, state.books, onSave = vm::saveBookNote, onDelete = if (n.id != 0L) vm::deleteBookNote else null, onDismiss = { note = null })

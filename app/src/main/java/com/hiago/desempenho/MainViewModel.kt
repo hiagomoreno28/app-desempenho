@@ -36,6 +36,7 @@ import com.hiago.desempenho.data.WeeklyReview
 import com.hiago.desempenho.data.Book
 import com.hiago.desempenho.data.BookNote
 import com.hiago.desempenho.data.BookStatus
+import com.hiago.desempenho.data.NoteKind
 import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.ReadingSession
 import com.hiago.desempenho.ui.reading.Covers
@@ -866,7 +867,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (session.id == 0L) countIn(Counting.Kind.Reading, session.day, session.seconds / 60.0, session.pages)
                 val book = session.bookId?.let { dao.book(it) }
                 if (book != null && session.id == 0L) {
-                    val after = Reading.afterSession(book, session.endPage, today.value)
+                    val after = Reading.afterSession(book, session.endPage, session.day)
                     if (after != book) dao.upsertBook(after)
                     if (after.status == BookStatus.Done && book.status != BookStatus.Done) {
                         _message.value = "📗 ${book.title} lido!"
@@ -921,10 +922,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.setReadingTimer(t.copy(bookId = bookId, startPage = state.value.book(bookId)?.currentPage))
     }
 
+    /** Abre o cronômetro neste livro; se já há um contando, só troca o livro dele. */
+    fun readNow(bookId: Long?) {
+        val t = prefs.readingTimer.value
+        if (t == null) startReading(bookId) else if (t.bookId != bookId) setTimerBook(bookId)
+    }
+
     fun cancelReading() = prefs.setReadingTimer(null)
 
     /** Encerra o cronômetro e grava a sessão (com a página final e, se houver, um aprendizado). */
-    fun finishReading(seconds: Int, endPage: Int?, note: String) {
+    fun finishReading(seconds: Int, endPage: Int?, note: String, kind: NoteKind = NoteKind.Insight) {
         val t = prefs.readingTimer.value ?: return
         prefs.setReadingTimer(null)
         if (locked()) return
@@ -936,7 +943,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ),
         )
         if (note.isNotBlank()) {
-            saveBookNote(BookNote(bookId = t.bookId, day = today.value, text = note, page = endPage))
+            saveBookNote(BookNote(bookId = t.bookId, day = today.value, kind = kind, text = note, page = endPage))
         }
         _message.value = "Sessão salva: ${Reading.duration(seconds)}" + if (pages > 0) ", $pages páginas." else "."
     }

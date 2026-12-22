@@ -6,6 +6,9 @@ package com.hiago.desempenho.data
  */
 object SpineText {
 
+    /** O que a lombada disse: as buscas a tentar, da mais completa para a mais curta, e todas as palavras lidas. */
+    data class Reading(val queries: List<String>, val words: List<String>)
+
     /** Uma linha lida na foto e a altura das letras (texto maior = título ou autor). */
     data class Line(val text: String, val height: Int)
 
@@ -14,6 +17,7 @@ object SpineText {
         "editora", "companhia das letras", "intrinseca", "rocco", "sextante", "arqueiro", "record",
         "objetiva", "globo livros", "harpercollins", "harper collins", "penguin", "vintage", "planeta",
         "alta books", "darkside", "suma", "aleph", "todavia", "zahar", "martin claret", "l&pm", "lpm",
+        "leya", "casa da palavra", "ediouro", "nova fronteira", "gente", "buzz", "citadel", "l pm", "jbc", "panini", "novatec",
         "bertrand", "novo conceito", "seguinte", "galera", "verus", "paralela", "principis", "jc lattes",
         "pocket", "bantam", "random house", "simon schuster", "scribner", "little brown", "pan macmillan",
     )
@@ -54,21 +58,79 @@ object SpineText {
         return publishers.any { p -> n == BookLookup.norm(p) || n.startsWith(BookLookup.norm(p) + " ") }
     }
 
+    /** "LIVRO UM", "Volume 2": diz a posição na série, não ajuda a achar o livro. */
+    private val volume = Regex("""(livro|volume|vol|tomo|parte|book)\s*(\d+|[ivx]+|um|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|one|two|three)""")
+
+    private fun nice(w: String) = if (w.length > 1 && w.all { it.isUpperCase() }) w.lowercase().replaceFirstChar { it.titlecase() } else w
+
+    private fun textOf(lines: List<Line>, maxWords: Int = 10) =
+        lines.flatMap { words(it.text) }.take(maxWords).joinToString(" ") { nice(it) }
+
+    private fun useful(lines: List<Line>) = lines.filter { l ->
+        words(l.text).isNotEmpty() && !isPublisher(l.text) && !volume.matches(l.text.trim().trim('.').lowercase())
+    }
+
     /**
-     * Monta a busca com as linhas de letra grande (título e autor), na ordem em que aparecem,
-     * sem editora, números soltos e ruído. "" = não deu para ler nada útil.
+     * As buscas a tentar. As bases exigem todas as palavras, então uma letra mal lida zera a busca
+     * inteira: por isso vão também versões só com um bloco (título ou autor). Linhas vizinhas de
+     * tamanho parecido formam um bloco ("A GUERRA" + "DOS TRONOS"). O autor pode ser bem maior que
+     * o título, então só fica de fora a letra com menos de 1/4 da maior.
      */
-    fun query(lines: List<Line>, maxWords: Int = 10): String {
-        val useful = lines.filter { words(it.text).isNotEmpty() && !isPublisher(it.text) }
-        if (useful.isEmpty()) return ""
-        val tallest = useful.maxOf { it.height }
-        val big = useful.filter { it.height * 100 >= tallest * 40 }
-        val picked = big.sortedByDescending { it.height }.take(3).toSet()
-        val text = big.filter { it in picked }
-            .flatMap { words(it.text) }
-            .take(maxWords)
-            .joinToString(" ") { w -> if (w.length > 1 && w.all { it.isUpperCase() }) w.lowercase().replaceFirstChar { it.titlecase() } else w }
-        return text
+    fun queries(lines: List<Line>, max: Int = 4): List<String> {
+        val all = useful(lines)
+        if (all.isEmpty()) return emptyList()
+        val tallest = all.maxOf { it.height }
+        val big = all.filter { it.height * 4 > tallest }
+        var blocks = mutableListOf<MutableList<Line>>()
+        for (l in big) {
+            val last = blocks.lastOrNull()?.last()
+            val close = last != null && maxOf(last.height, l.height) * 100 <= minOf(last.height, l.height) * 120
+            if (close) blocks.last().add(l) else blocks.add(mutableListOf(l))
+        }
+        if (blocks.size == 1) blocks = blocks[0].map { mutableListOf(it) }.toMutableList()
+        fun weight(b: List<Line>) = b.maxOf { it.height } * kotlin.math.sqrt(b.sumOf { l -> words(l.text).sumOf { it.length } }.toDouble())
+        val byWeight = blocks.sortedByDescending { weight(it) }
+        fun join(vararg b: List<Line>) = textOf(blocks.filter { x -> b.any { it === x } }.flatten())
+        val out = mutableListOf<String>()
+        if (byWeight.size == 1) out += join(byWeight[0])
+        else {
+            out += join(byWeight[0], byWeight[1])
+            // sozinho, um bloco de várias palavras (título) acha mais que uma palavra solta (sobrenome)
+            val alone = byWeight.take(3).sortedByDescending { b -> b.sumOf { words(it.text).size } >= 2 }
+            out += join(alone[0])
+            if (byWeight.size > 2) out += join(byWeight[0], byWeight[2])
+            out += alone.drop(1).map { join(it) }
+        }
+        return out.filter { it.isNotBlank() }.distinct().take(max)
+    }
+
+    /** A busca principal ("" = não deu para ler nada útil). */
+    fun query(lines: List<Line>): String = queries(lines).firstOrNull().orEmpty()
+
+    fun read(lines: List<Line>): Reading = Reading(queries(lines), useful(lines).flatMap { words(it.text) }.distinct())
+
+    /** ISBN escrito na foto (com ou sem traços, em qualquer linha); null se não há um válido. */
+    fun isbnIn(lines: List<String>): String? {
+        for (l in lines) {
+            for (m in Regex("""\d[\d\s.\-–]{8,20}[\dXx]""").findAll(l)) {
+                val d = BookLookup.digitsOf(m.value)
+                val at = maxOf(d.indexOf("978"), d.indexOf("979"))
+                val c13 = if (at >= 0) d.drop(at).take(13) else ""
+                BookLookup.isbnOf(c13)?.let { return it }
+                if (l.contains("ISBN", ignoreCase = true)) BookLookup.isbnOf(d)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Posição da linha na largura da lombada (0 a 1), com a foto girada [deg] graus e o centro da linha
+     * em ([cx], [cy]). [cropW] é a largura do recorte antes de girar.
+     */
+    fun across(deg: Int, cx: Float, cy: Float, cropW: Int): Float = when (deg) {
+        90 -> cy / cropW
+        270 -> 1f - cy / cropW
+        else -> cx / cropW
     }
 
     /**

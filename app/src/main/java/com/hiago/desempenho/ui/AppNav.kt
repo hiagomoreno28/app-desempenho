@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hiago.desempenho.MainViewModel
 import com.hiago.desempenho.Prefs
 import com.hiago.desempenho.data.BookStatus
+import com.hiago.desempenho.data.Reading
 import com.hiago.desempenho.data.Item
 import com.hiago.desempenho.data.MoneyMetrics
 import com.hiago.desempenho.ui.areas.AreasScreen
@@ -380,7 +381,7 @@ fun AppNav(vm: MainViewModel, prefs: Prefs) {
                     state = state,
                     prefs = prefs,
                     onStart = {
-                        if (prefs.readingTimer.value == null) vm.startReading(state.books.firstOrNull { it.status == BookStatus.Reading }?.id)
+                        if (prefs.readingTimer.value == null) vm.startReading(Reading.currentBook(state.books, state.sessions)?.id)
                         push(Route.FOCUS)
                     },
                     onOpen = { mindSection = MindSection.Leitura; readingTab = ReadingTab.Resumo; tab = Tab.Diario },
